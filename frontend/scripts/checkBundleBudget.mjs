@@ -33,21 +33,15 @@ function readBytes() {
       if (route && typeof route.firstLoadJS === "number") return route.firstLoadJS;
     }
   }
-  const after = path.join(__dirname, "bundle-after.json");
-  if (fs.existsSync(after)) {
-    const json = JSON.parse(fs.readFileSync(after, "utf8"));
-    if (typeof json.firstLoadJS === "number") return json.firstLoadJS;
-    if (typeof json.bytes === "number") return json.bytes;
-  }
   return null;
 }
 
 const bytes = readBytes();
 if (bytes == null) {
-  console.warn(
-    "[bundle-budget] No stats found (.next/diagnostics or bundle-after.json). Skipping gate."
+  console.error(
+    "[bundle-budget] FAILED: .next/diagnostics/route-bundle-stats.json is missing. Run `npm run build` before `npm run bundle:budget`."
   );
-  process.exit(0);
+  process.exit(1);
 }
 
 const mb = (bytes / (1024 * 1024)).toFixed(3);

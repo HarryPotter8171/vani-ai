@@ -18,11 +18,7 @@ export const agentRunRateLimit = createRateLimiter({
   windowMs: 60_000,
   max: 20,
   message: "Too many agent runs. Please try again shortly.",
-  keyFn: (req) =>
-    req.user?.id ||
-    req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ||
-    req.ip ||
-    "unknown",
+  keyFn: (req) => req.user?.id || req.ip || "unknown",
 });
 
 export const listAgents = async (_req, res) => {

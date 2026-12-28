@@ -251,4 +251,31 @@ describe("Voice WebSocket duplex", () => {
     expect(pong.type).toBe("pong");
     ws.close();
   });
+
+  it("closes with 4403 when voice monthly quota is exhausted", async () => {
+    const { token, user } = await createAuthedUser();
+    const { usageService } = await import("../../billing/index.ts");
+    await usageService.record({
+      userId: String(user._id),
+      metric: "voice_minutes",
+      quantity: 10,
+    });
+
+    const ws = connectVoiceWs(token);
+    const messages = [];
+    ws.on("message", (data) => {
+      try {
+        messages.push(JSON.parse(String(data)));
+      } catch {
+        /* ignore */
+      }
+    });
+    ws.on("error", () => undefined);
+    const code = await new Promise((resolve) => {
+      ws.once("close", (closeCode) => resolve(closeCode));
+    });
+
+    expect(code).toBe(4403);
+    expect(messages.some((m) => m.type === "error" && m.code === "QUOTA_EXCEEDED")).toBe(true);
+  });
 });

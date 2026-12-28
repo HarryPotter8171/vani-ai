@@ -139,10 +139,10 @@ describe("Unauthorized access to protected routes", () => {
     expect(res.status).toBe(401);
   });
 
-  it("accepts a token passed via query string for file-style access patterns", async () => {
+  it("rejects session tokens passed via query string on standard API routes", async () => {
     const { authHeader } = await createAuthedUser({ email: "query-token@vani.test" });
     const token = authHeader.replace(/^Bearer\s+/, "");
     const res = await request(app).get(`/api/chat/list?access_token=${token}`);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
   });
 });

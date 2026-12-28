@@ -1,0 +1,64 @@
+# Render Blueprint for VANI AI backend (frontend deploys on Vercel).
+# Docs: https://render.com/docs/blueprint-spec
+# All secret / environment-specific values use `sync: false` so they are
+# supplied in the Render Dashboard and never committed to Git.
+services:
+  - type: web
+    name: vani-ai-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22.18.0"
+      - key: NODE_ENV
+        value: production
+      - key: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: AUTH_JWT_SECRET
+        sync: false
+      - key: NEXTAUTH_SECRET
+        sync: false
+      - key: VANI_MEMORY_ENCRYPTION_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # Gemini auth — primary API key (set GEMINI_API_KEY) OR Vertex AI below.
+      - key: GEMINI_API_KEY
+        sync: false
+      # Optional Vertex AI configuration (set GOOGLE_GENAI_USE_VERTEXAI=true to force):
+      # - key: GOOGLE_GENAI_USE_VERTEXAI
+      #   value: "true"
+      # - key: GOOGLE_CLOUD_PROJECT
+      #   sync: false
+      # - key: GOOGLE_CLOUD_LOCATION
+      #   sync: false
+      # - key: GOOGLE_CREDENTIALS_JSON
+      #   sync: false
+      # Optional Redis (required when scaling >1 instance or setting REQUIRE_REDIS=true):
+      # - key: REDIS_URL
+      #   sync: false
+      # Optional billing & third-party keys:
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_RELEASE
+        sync: false

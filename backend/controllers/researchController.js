@@ -18,11 +18,7 @@ export const researchRunRateLimit = createRateLimiter({
   windowMs: 60_000,
   max: 8,
   message: "Too many research runs. Please try again shortly.",
-  keyFn: (req) =>
-    req.user?.id ||
-    req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ||
-    req.ip ||
-    "unknown",
+  keyFn: (req) => req.user?.id || req.ip || "unknown",
 });
 
 async function resolveUser(req) {

@@ -1,7 +1,7 @@
 import express from "express";
 import multer from "multer";
 import path from "node:path";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireMediaAuth } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import { usageGuard, usageGuardFeature } from "../middleware/usageGuard.js";
 import { ALLOWED_UPLOAD_EXTENSIONS } from "../services/codeInterpreter/config.ts";
@@ -49,6 +49,14 @@ const memoryUpload = multer({
 
 router.get("/health", codeInterpreterHealth);
 
+// Download GET (<a href> / media) — accepts ?access_token= strictly on this route.
+router.get(
+  "/sessions/:id/files/:fileId",
+  requireMediaAuth,
+  usageGuardFeature("code_interpreter"),
+  downloadSessionFile
+);
+
 router.use(requireAuth);
 router.use(usageGuardFeature("code_interpreter"));
 
@@ -82,7 +90,6 @@ router.post(
   },
   uploadSessionFile
 );
-router.get("/sessions/:id/files/:fileId", downloadSessionFile);
 
 router.post("/sessions/:id/publish-canvas", execLimit, publishToCanvas);
 

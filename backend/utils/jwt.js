@@ -5,8 +5,10 @@ import { isAccessTokenRevoked } from "./tokenRevocation.js";
 const encoder = new TextEncoder();
 
 /**
- * Shared secret for access tokens (backend) and Next.js token minting.
- * Prefer AUTH_JWT_SECRET; fall back to NEXTAUTH_SECRET so one secret works in both apps.
+ * Secret for backend access JWT verification/signing (shared with Next.js token minting).
+ * Production requires AUTH_JWT_SECRET and NEXTAUTH_SECRET to be set, >=32 chars,
+ * and distinct (enforced by config/validateEnv.js). Non-production falls back to
+ * NEXTAUTH_SECRET when AUTH_JWT_SECRET is unset.
  */
 export function getAuthSecretKey() {
   const secret = process.env.AUTH_JWT_SECRET || process.env.NEXTAUTH_SECRET;

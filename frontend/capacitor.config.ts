@@ -23,8 +23,8 @@ const config: CapacitorConfig = {
   appName: 'VANI AI',
   webDir: 'out', // fallback if server.url is unreachable
   server: {
-    url: 'https://vani-ai-ten.vercel.app/?v=3',
-    cleartext: true,
+    url: resolveLiveServerUrl(),
+    cleartext: process.env.NODE_ENV !== 'production',
     allowNavigation: ['accounts.google.com', '*.google.com'],
   },
 };

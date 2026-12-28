@@ -1,5 +1,5 @@
 import express from "express";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireMediaAuth } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import { usageGuard } from "../middleware/usageGuard.js";
 import {
@@ -28,6 +28,9 @@ const browserWriteLimit = createRateLimiter({
 
 router.get("/health", browserHealth);
 
+// Media GET (<img src>) — accepts ?access_token= for browser image loads only.
+router.get("/runs/:id/screenshots/:screenshotId", requireMediaAuth, getScreenshot);
+
 // Auth is required for all non-health routes. Do NOT apply the Pro browser
 // feature gate to read/poll endpoints — the frontend polls GET /approvals on
 // every page load, and free users must receive 200 (empty) rather than 403.
@@ -41,7 +44,6 @@ router.post("/runs/:id/pause", browserWriteLimit, pauseRun);
 router.post("/runs/:id/resume", browserWriteLimit, resumeRun);
 router.post("/runs/:id/stop", browserWriteLimit, stopRun);
 router.delete("/runs/:id", browserWriteLimit, cleanupRun);
-router.get("/runs/:id/screenshots/:screenshotId", getScreenshot);
 
 router.get("/approvals", listApprovals);
 router.post("/approvals/:id", browserWriteLimit, resolveApproval);

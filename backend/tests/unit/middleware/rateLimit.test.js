@@ -86,14 +86,14 @@ describe("middleware/rateLimit", () => {
     expect(res3.statusCode).toBe(200);
   });
 
-  it("prefers the first X-Forwarded-For hop over req.ip by default", () => {
+  it("ignores raw X-Forwarded-For header and keys on req.ip by default", () => {
     const limiter = createRateLimiter({ windowMs: 60_000, max: 1 });
-    const first = mockReqRes({ ip: "10.0.0.1", forwardedFor: "203.0.113.5, 10.0.0.1" });
-    const second = mockReqRes({ ip: "10.0.0.2", forwardedFor: "203.0.113.5, 10.0.0.2" });
+    const first = mockReqRes({ ip: "10.0.0.1", forwardedFor: "203.0.113.5" });
+    const second = mockReqRes({ ip: "10.0.0.1", forwardedFor: "198.51.100.9" });
     const next = vi.fn();
 
     limiter(first.req, first.res, next);
-    limiter(second.req, second.res, next); // same forwarded client -> shares bucket
+    limiter(second.req, second.res, next); // spoofed header must not bypass req.ip bucket
 
     expect(first.res.statusCode).toBe(200);
     expect(second.res.statusCode).toBe(429);

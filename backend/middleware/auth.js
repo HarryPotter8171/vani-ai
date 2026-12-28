@@ -7,19 +7,22 @@ import {
 } from "../config/mongoReady.js";
 
 /**
- * Extract bearer token from Authorization header, or access_token query
- * (for <img src> / download links that cannot set headers).
+ * Extract bearer token from Authorization header.
+ * Query-string tokens (`?access_token=` / `?token=`) are opt-in only for
+ * media/download routes that browsers cannot authenticate with headers.
  */
-export function extractAccessToken(req) {
+export function extractAccessToken(req, { allowQuery = false } = {}) {
   const header = req.headers?.authorization || req.headers?.Authorization;
   if (typeof header === "string") {
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (match?.[1]) return match[1].trim();
   }
 
-  const queryToken = req.query?.access_token || req.query?.token;
-  if (typeof queryToken === "string" && queryToken.trim()) {
-    return queryToken.trim();
+  if (allowQuery) {
+    const queryToken = req.query?.access_token || req.query?.token;
+    if (typeof queryToken === "string" && queryToken.trim()) {
+      return queryToken.trim();
+    }
   }
 
   return null;
@@ -44,10 +47,10 @@ async function loadUserFromClaims(claims) {
 }
 
 /**
- * Require a valid access JWT and attach req.user.
- * Never trusts x-user-email, body.userEmail, or query.email.
+ * Require a valid access JWT and attach req.user (Authorization header only).
+ * Never trusts x-user-email, body.userEmail, query.email, or query tokens.
  */
-export async function requireAuth(req, res, next) {
+async function authenticateRequest(req, res, next, { allowQuery = false } = {}) {
   try {
     try {
       await ensureMongoReady();
@@ -55,7 +58,7 @@ export async function requireAuth(req, res, next) {
       return sendDatabaseUnavailable(res);
     }
 
-    const token = extractAccessToken(req);
+    const token = extractAccessToken(req, { allowQuery });
     if (!token) {
       return res.status(401).json({ error: "Authentication required" });
     }
@@ -95,6 +98,18 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+export async function requireAuth(req, res, next) {
+  return authenticateRequest(req, res, next, { allowQuery: false });
+}
+
+/**
+ * Auth strictly for browser media/download GET endpoints (<img src>, downloads)
+ * where custom Authorization headers cannot be attached.
+ */
+export async function requireMediaAuth(req, res, next) {
+  return authenticateRequest(req, res, next, { allowQuery: true });
+}
+
 /**
  * Auth for file download/preview: full session JWT OR short-lived file token.
  * Sets req.user when a session token is used; sets req.fileAccess when a
@@ -102,7 +117,7 @@ export async function requireAuth(req, res, next) {
  */
 export async function requireFileAccess(req, res, next) {
   try {
-    const token = extractAccessToken(req);
+    const token = extractAccessToken(req, { allowQuery: true });
     if (!token) {
       return res.status(401).json({ error: "Authentication required" });
     }

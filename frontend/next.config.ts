@@ -39,6 +39,10 @@ function contentSecurityPolicy(): string {
     process.env.NODE_ENV === 'production'
       ? "script-src 'self' 'unsafe-inline'"
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+  const connectSrc =
+    process.env.NODE_ENV === 'production'
+      ? `connect-src 'self' https: wss:${connectExtra}`
+      : `connect-src 'self' https: wss: ws: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*${connectExtra}`;
   return [
     "default-src 'self'",
     "base-uri 'self'",
@@ -49,10 +53,8 @@ function contentSecurityPolicy(): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*",
     "font-src 'self' data:",
-    // Local Express is http://host:5001 — voice uses ws:// (not wss). Host
-    // sources like http://localhost:* do NOT cover the ws: scheme, so without
-    // ws: the browser blocks VoiceSocket and the backend never sees the upgrade.
-    `connect-src 'self' https: wss: ws: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*${connectExtra}`,
+    // Local Express is http://host:5001 — voice uses ws:// only in development.
+    connectSrc,
     "frame-src 'self' blob:",
     "worker-src 'self' blob:",
     "media-src 'self' blob:",
@@ -72,7 +74,7 @@ const nextConfig = {
   // Allow phone / LAN access to Next.js dev resources (/_next/*).
   // Without this, Next 16 blocks cross-origin requests from the LAN IP and
   // the client never hydrates — AuthGate stays on "Loading…" forever.
-  allowedDevOrigins: [...lanDevOrigins(), "washstand-sage-reflected.ngrok-free.dev"],
+  allowedDevOrigins: lanDevOrigins(),
   // Pin the workspace root to this directory — the repo also has a root-level
   // package-lock.json (for the Playwright E2E harness) which Next would
   // otherwise misdetect as the project root.

@@ -19,7 +19,8 @@ import {  parseClientMessage,
   MAX_AUDIO_CHUNK_CHARS,
   MAX_UTTERANCE_BYTES,
 } from "./protocol.js";
-import { logger } from "../../utils/logger.js";
+import { logger, scrubUrlForLogs } from "../../utils/logger.js";
+import { featureGate } from "../../billing/FeatureGate.ts";
 import {
   isLiveVoiceEngine,
   attachLiveVoiceWebSocket,
@@ -51,58 +52,40 @@ const userSockets = new Map();
  */
 
 async function resolveUserFromToken(token) {
-  console.log("[voice-ws] resolveUserFromToken: start", {
-    hasToken: Boolean(token),
-    tokenLength: token ? String(token).length : 0,
-  });
+  logger.debug({ hasToken: Boolean(token) }, "[voice-ws] resolveUserFromToken: start");
 
   if (!token) {
-    console.log("[voice-ws] handshake FAIL: token missing from query string");
+    logger.debug("[voice-ws] handshake FAIL: token missing from query string");
     return null;
   }
 
   let claims;
   try {
     claims = await verifyAccessToken(token);
-    console.log("[voice-ws] JWT verification ok", {
-      email: claims?.email || null,
-      purpose: claims?.purpose || null,
-    });
+    logger.debug({ purpose: claims?.purpose || null }, "[voice-ws] JWT verification ok");
   } catch (err) {
-    console.log("[voice-ws] handshake FAIL: JWT verification failed", {
-      message: err?.message || String(err),
-      name: err?.name || null,
-    });
+    logger.debug({ errName: err?.name || null }, "[voice-ws] handshake FAIL: JWT verification failed");
     return null;
   }
   if (claims.purpose === "file") {
-    console.log("[voice-ws] handshake FAIL: JWT is a file-scoped token, not a session token");
+    logger.debug("[voice-ws] handshake FAIL: JWT is a file-scoped token, not a session token");
     return null;
   }
 
   try {
     await ensureMongoReady();
-    console.log("[voice-ws] ensureMongoReady ok");
   } catch (err) {
-    console.log("[voice-ws] handshake FAIL: ensureMongoReady() failed", {
-      message: err?.message || String(err),
-      code: err?.code || null,
-    });
+    logger.debug({ code: err?.code || null }, "[voice-ws] handshake FAIL: ensureMongoReady() failed");
     return null;
   }
 
   const user = await User.findOne({ email: claims.email });
   if (!user) {
-    console.log("[voice-ws] handshake FAIL: User.findOne returned null", {
-      email: claims.email || null,
-    });
+    logger.debug("[voice-ws] handshake FAIL: user not found");
     return null;
   }
 
-  console.log("[voice-ws] resolveUserFromToken ok", {
-    userId: String(user._id),
-    email: user.email,
-  });
+  logger.debug({ userId: String(user._id) }, "[voice-ws] resolveUserFromToken ok");
   return {
     id: String(user._id),
     email: user.email,
@@ -229,19 +212,19 @@ export function attachVoiceWebSocket(httpServer) {
   if (typeof heartbeat.unref === "function") heartbeat.unref();
 
   wss.on("connection", async (ws, req) => {
-    console.log("[voice-ws] connection upgrade", {
-      url: req.url || null,
-      origin: req.headers?.origin || null,
-    });
+    logger.debug(
+      { url: scrubUrlForLogs(req.url), origin: req.headers?.origin || null },
+      "[voice-ws] connection upgrade"
+    );
 
     let url;
     try {
       url = new URL(req.url || "", "http://localhost");
     } catch (err) {
-      console.log("[voice-ws] handshake FAIL: could not parse request URL", {
-        raw: req.url || null,
-        message: err?.message || String(err),
-      });
+      logger.debug(
+        { url: scrubUrlForLogs(req.url), err: err?.message || String(err) },
+        "[voice-ws] handshake FAIL: could not parse request URL"
+      );
       ws.close(4001, "bad request");
       return;
     }
@@ -250,36 +233,55 @@ export function attachVoiceWebSocket(httpServer) {
       url.searchParams.get("token") ||
       url.searchParams.get("access_token") ||
       "";
-    console.log("[voice-ws] query params", {
-      hasToken: Boolean(token),
-      tokenParam: Boolean(url.searchParams.get("token")),
-      accessTokenParam: Boolean(url.searchParams.get("access_token")),
-      sessionId: url.searchParams.get("sessionId") || null,
-    });
+    logger.debug(
+      {
+        hasToken: Boolean(token),
+        hasSessionId: Boolean(url.searchParams.get("sessionId")),
+      },
+      "[voice-ws] query params"
+    );
 
     const user = await resolveUserFromToken(token);
     if (!user) {
-      console.log("[voice-ws] closing 4401 unauthorized (resolveUserFromToken returned null)");
+      logger.debug("[voice-ws] closing 4401 unauthorized");
       ws.close(4401, "unauthorized");
+      return;
+    }
+
+    try {
+      const access = await featureGate.checkAccess(user.id, "voice", 1);
+      if (!access.ok) {
+        logger.debug(
+          { userId: user.id, code: access.code || null },
+          "[voice-ws] closing 4403 voice access denied"
+        );
+        send(ws, "error", {
+          message: access.message || access.error || "Voice access denied.",
+          code: access.code || "VOICE_ACCESS_DENIED",
+        });
+        ws.close(4403, access.code || "voice access denied");
+        return;
+      }
+    } catch (err) {
+      logger.warn({ err: err?.message || String(err) }, "[voice-ws] voice gate check failed");
+      ws.close(4500, "voice gate error");
       return;
     }
 
     const existing = userSockets.get(user.id);
     if (existing && existing.size >= MAX_CONNECTIONS_PER_USER) {
-      console.log("[voice-ws] handshake FAIL: too many voice connections", {
-        userId: user.id,
-        open: existing.size,
-        max: MAX_CONNECTIONS_PER_USER,
-      });
+      logger.debug(
+        { userId: user.id, open: existing.size, max: MAX_CONNECTIONS_PER_USER },
+        "[voice-ws] handshake FAIL: too many voice connections"
+      );
       ws.close(4429, "too many voice connections");
       return;
     }
 
-    console.log("[voice-ws] handshake ok", {
-      userId: user.id,
-      email: user.email,
-      sessionId: url.searchParams.get("sessionId") || null,
-    });
+    logger.debug(
+      { userId: user.id, hasSessionId: Boolean(url.searchParams.get("sessionId")) },
+      "[voice-ws] handshake ok"
+    );
 
     /** @type {ConnectionState} */
     const state = {
@@ -549,7 +551,33 @@ async function handleClientMessage(ws, state, msg) {
   }
 }
 
+async function checkVoiceQuota(ws, userId) {
+  try {
+    const access = await featureGate.checkAccess(userId, "voice", 1);
+    if (!access.ok) {
+      send(ws, "error", {
+        message: access.message || access.error || "Voice quota exceeded.",
+        code: access.code || "QUOTA_EXCEEDED",
+      });
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.warn({ err: err?.message || String(err) }, "[voice-ws] quota check failed");
+    send(ws, "error", {
+      message: "Unable to verify voice access.",
+      code: "USAGE_GUARD_ERROR",
+    });
+    return false;
+  }
+}
+
 async function finalizeUtterance(ws, state, msg) {
+  if (!(await checkVoiceQuota(ws, state.user.id))) {
+    state.audioChunks = [];
+    state.audioBytes = 0;
+    return;
+  }
   // Allow final blob in audio.end for clients that buffer locally.
   if (typeof msg.data === "string" && msg.data) {
     const buf = Buffer.from(msg.data, "base64");
@@ -599,6 +627,7 @@ async function finalizeUtterance(ws, state, msg) {
 }
 
 async function streamTts(ws, state, msg) {
+  if (!(await checkVoiceQuota(ws, state.user.id))) return;
   // Cancel any in-flight TTS (barge-in / new speak request).
   state.ttsAbort?.abort();
   const controller = new AbortController();
