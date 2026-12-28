@@ -79,12 +79,15 @@ test.describe.serial('VANI AI — full user journey', () => {
 
     // ---- 3. Memory: open the Memory Manager, add a memory, verify it's listed ----
     await test.step('memory', async () => {
-      // Memory lives under the collapsed "More" sidebar section after UI polish.
-      const moreToggle = page.getByRole('button', { name: /^More$/i });
-      if (await moreToggle.isVisible().catch(() => false)) {
+      // Memory lives under the collapsed "More" sidebar section. Scope to the
+      // sidebar landmark so the message action bar's "More" button doesn't
+      // trigger a strict-mode collision.
+      const sidebar = page.getByRole('complementary');
+      const moreToggle = sidebar.getByRole('button', { name: /^More$/i });
+      if ((await moreToggle.count()) > 0 && (await moreToggle.getAttribute('aria-expanded')) !== 'true') {
         await moreToggle.click();
       }
-      await page.getByRole('button', { name: 'Memory' }).click();
+      await sidebar.getByRole('button', { name: 'Memory' }).click();
       const dialog = page.getByRole('dialog', { name: /memory/i });
       await expect(dialog).toBeVisible({ timeout: 10_000 });
 
