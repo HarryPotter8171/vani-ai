@@ -1,7 +1,9 @@
 import express from "express";
 import {
   getMe,
+  googleMobileLogin,
   logout,
+  mobileDevLogin,
   revokeToken,
   syncUser,
 } from "../controllers/authController.js";
@@ -21,6 +23,11 @@ router.use(authRateLimit);
 
 // JWT-verified sync — creates the Mongo user from token claims only.
 router.post("/sync", syncUser);
+
+// Native mobile Google Sign-In (verifies Google ID token against Google JWKS).
+router.post("/google-mobile", googleMobileLogin);
+// Strictly non-production dev login for local emulator/device testing.
+router.post("/mobile-dev-login", mobileDevLogin);
 
 // Ownership/account lookup (Mongo). Not used for UI identity — NextAuth is SoT.
 router.get("/me", requireAuth, getMe);
