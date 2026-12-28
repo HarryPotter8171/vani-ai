@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "description": "Root-level End-to-End (Playwright) test harness for VANI AI. Drives the real frontend + real backend + real database through a full user journey. See e2e/README for details.",
   "scripts": {
     "test:e2e": "playwright test",

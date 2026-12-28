@@ -291,8 +291,14 @@ export class BillingService {
       hasExternalSubscription: Boolean(current.externalSubscriptionId),
     });
 
-    // No gateway configured — keep foundation local behavior
+    // No gateway configured — keep foundation local behavior only outside production.
     if (!provider) {
+      if (process.env.NODE_ENV === "production") {
+        throw httpError(
+          "Billing is temporarily unavailable. No payment gateway is configured.",
+          503
+        );
+      }
       const subscription = await subscriptionService.changePlan(
         opts.userId,
         planId,

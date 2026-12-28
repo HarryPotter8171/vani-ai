@@ -98,6 +98,32 @@ function sanitizeToolResultForModel(name, result) {
   return result;
 }
 
+async function openGeminiContentStream({ model, contents, config }) {
+  const client = getGeminiClient();
+  try {
+    return await client.models.generateContentStream({
+      model,
+      contents,
+      config,
+    });
+  } catch (err) {
+    if (model !== CHAT_MODEL) {
+      console.warn(
+        "[toolOrchestrator] model=%s failed (%s); retrying %s",
+        model,
+        err?.message || err,
+        CHAT_MODEL
+      );
+      return client.models.generateContentStream({
+        model: CHAT_MODEL,
+        contents,
+        config,
+      });
+    }
+    throw err;
+  }
+}
+
 function buildGeminiToolConfig(declarations, forceToolName, round) {
   if (!declarations.length) return undefined;
   if (forceToolName && round === 0) {
@@ -321,7 +347,7 @@ export async function* runToolAgent({
     const functionCalls = new Map();
     let streamedText = "";
 
-    const stream = await getGeminiClient().models.generateContentStream({
+    const stream = await openGeminiContentStream({
       model: geminiModelId,
       contents: workingContents,
       config: {

@@ -20,6 +20,7 @@ import { sanitizeAssistantDelta } from "../services/image/index.js";
 import {
   sanitizeIdentityResponse,
 } from "../services/identity/IdentityGuard.js";
+import { toPublicErrorMessage } from "../utils/errors.js";
 
 
 /** Load a chat owned by the authenticated user, or null. */
@@ -99,18 +100,37 @@ export const getAllChats = async (req, res) => {
     if (projectId) filter.project = projectId;
     else filter.project = null; // personal chats outside projects
 
-    if (q?.trim()) {
-      // Prefer Mongo $text (title + lastMessage text index) over regex scans.
-      filter.$text = { $search: String(q).trim() };
-    }
+    const searchTerm = q?.trim() ? String(q).trim() : "";
+    const listQuery = (mongoFilter) =>
+      Chat.find(mongoFilter)
+        // Pinned chats always float to the top; chronological order
+        // (updatedAt desc) is unchanged as the tiebreak/secondary sort.
+        .sort({ pinned: -1, updatedAt: -1 })
+        .select("_id title lastMessage pinned updatedAt project")
+        .limit(100)
+        .lean();
 
-    const chats = await Chat.find(filter)
-      // Pinned chats always float to the top; chronological order
-      // (updatedAt desc) is unchanged as the tiebreak/secondary sort.
-      .sort({ pinned: -1, updatedAt: -1 })
-      .select("_id title lastMessage pinned updatedAt project")
-      .limit(100)
-      .lean();
+    let chats;
+    if (searchTerm) {
+      try {
+        // Prefer Mongo $text (title + lastMessage text index) over regex scans.
+        chats = await listQuery({ ...filter, $text: { $search: searchTerm } });
+      } catch (searchErr) {
+        const missingTextIndex =
+          searchErr?.code === 27 ||
+          /text index required/i.test(String(searchErr?.message || ""));
+        if (!missingTextIndex) throw searchErr;
+        // Fresh DB / index-build race fallback so search never returns HTTP 500.
+        const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const rx = new RegExp(escaped, "i");
+        chats = await listQuery({
+          ...filter,
+          $or: [{ title: rx }, { lastMessage: rx }],
+        });
+      }
+    } else {
+      chats = await listQuery(filter);
+    }
     res.json(chats);
   } catch (err) {
     console.error(err);
@@ -718,7 +738,7 @@ export const createOrUpdateChat = async (req, res) => {
             displayName: event.displayName,
             ok: event.ok,
             error: event.error
-              ? "This step couldn't be completed."
+              ? toPublicErrorMessage(event.error, "This step couldn't be completed.")
               : undefined,
           },
         });

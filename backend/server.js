@@ -31,6 +31,7 @@ import { shutdownOcrWorker } from "./services/image/ocr.js";
 import { browserManager } from "./browser/index.ts";
 import { mcpManager } from "./mcp/index.ts";
 import { initBilling } from "./billing/init.js";
+import Chat from "./models/Chat.js";
 import { attachVoiceWebSocket } from "./services/voice/index.js";
 
 // Railway / PaaS: inline service-account JSON → temp file + GOOGLE_APPLICATION_CREDENTIALS
@@ -132,6 +133,12 @@ async function start() {
   try {
     await connectMongo(undefined, { logger });
     logger.info("[mongo] connected");
+    try {
+      await Chat.createIndexes();
+      logger.info("[mongo] Chat indexes ensured");
+    } catch (err) {
+      logger.warn({ err: err?.message }, "[mongo] Chat index creation deferred/failed");
+    }
     try {
       await initBilling();
     } catch (err) {

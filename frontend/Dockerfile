@@ -5,6 +5,7 @@
 # Multi-stage: install -> build (standalone output) -> minimal runtime.
 # ---------------------------------------------------------------------------
 
+# Node >=22.18.0 aligns with root/backend engines.
 ARG NODE_VERSION=22-bookworm-slim
 
 # --- deps ---------------------------------------------------------------

@@ -8,6 +8,7 @@ on:
   workflow_dispatch: {}
 
 env:
+  # Latest Node 22 LTS (>=22.18.0 required for native backend .ts imports).
   NODE_VERSION: '22'
 
 jobs:

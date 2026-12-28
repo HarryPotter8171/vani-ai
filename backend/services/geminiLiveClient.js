@@ -8,7 +8,11 @@
  */
 
 import { GoogleGenAI } from "@google/genai";
-import { buildGoogleGenAIOptions } from "../config/gcpCredentials.js";
+import {
+  buildGoogleGenAIOptions,
+  getGeminiApiKey,
+  resolveGeminiAuthMode,
+} from "../config/gcpCredentials.js";
 import { buildMockGeminiClient } from "./testDoubles/mockGeminiClient.js";
 
 /** Live API version — do not reuse the shared v1 chat client. */
@@ -22,16 +26,14 @@ let liveAi;
  */
 export function getGeminiLiveClient() {
   if (!liveAi) {
-    const apiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY;
-
     if (process.env.VANI_E2E_MODE === "true") {
       liveAi = buildMockGeminiClient();
-    } else if (apiKey) {
+    } else if (resolveGeminiAuthMode() === "api-key") {
+      const apiKey = getGeminiApiKey();
       liveAi = new GoogleGenAI({ apiKey });
     } else {
-      liveAi = new GoogleGenAI(
-        buildGoogleGenAIOptions({ apiVersion: LIVE_API_VERSION })
-      );
+      const config = buildGoogleGenAIOptions({ apiVersion: LIVE_API_VERSION });
+      liveAi = new GoogleGenAI(config);
     }
   }
   return liveAi;

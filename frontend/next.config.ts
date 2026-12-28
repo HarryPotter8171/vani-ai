@@ -93,16 +93,22 @@ const nextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   async rewrites() {
+    if (process.env.NODE_ENV === 'production') {
+      return [];
+    }
+    const rawPort = process.env.NEXT_PUBLIC_API_PORT?.trim() || '';
+    const devApiPort = /^\d+$/.test(rawPort) ? rawPort : '5001';
+    const backendOrigin = `http://127.0.0.1:${devApiPort}`;
     return [
       {
         // Backend-specific auth routes
         source: '/api/auth/:path(sync|me|revoke|logout)',
-        destination: 'http://localhost:5001/api/auth/:path',
+        destination: `${backendOrigin}/api/auth/:path`,
       },
       {
         // All other /api routes except /api/auth/*
         source: '/api/:path((?!auth).*)',
-        destination: 'http://localhost:5001/api/:path',
+        destination: `${backendOrigin}/api/:path`,
       },
     ];
   },

@@ -1,5 +1,10 @@
 import { FunctionCallingConfigMode } from "@google/genai";
 import { CHAT_MODEL, getGeminiClient } from "../../services/geminiClient.js";
+import {
+  hasGeminiApiKey,
+  hasVertexConfig,
+  resolveGeminiAuthMode,
+} from "../../config/gcpCredentials.js";
 import type {
   ModelInfo,
   ProviderAdapter,
@@ -9,6 +14,12 @@ import type {
 } from "../types.ts";
 
 const MODELS: Omit<ModelInfo, "provider" | "key" | "enabled">[] = [
+  {
+    id: "gemini-2.5-flash",
+    displayName: "Gemini 2.5 Flash",
+    capabilities: ["chat", "streaming", "vision", "tools", "reasoning", "fast"],
+    contextWindow: 1_000_000,
+  },
   {
     id: "gemini-3.1-flash-lite",
     displayName: "Gemini 3.1 Flash Lite",
@@ -57,23 +68,15 @@ export function createGeminiProvider(): ProviderAdapter {
     id: "gemini",
     displayName: "Google Gemini",
     isConfigured() {
-      const hasGcp = Boolean(
-        process.env.GOOGLE_CLOUD_PROJECT && process.env.GOOGLE_CLOUD_LOCATION
-      );
-      const hasApiKey = Boolean(
-        process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY
-      );
-      
-      if (!hasGcp && !hasApiKey) {
-        throw new Error("Gemini provider is not configured: Missing GCP credentials or API Key.");
-      }
-      
-      return hasGcp || hasApiKey || process.env.VANI_E2E_MODE === "true";
+      if (process.env.VANI_E2E_MODE === "true") return true;
+      return resolveGeminiAuthMode() === "api-key"
+        ? hasGeminiApiKey()
+        : hasVertexConfig();
     },
     listModels() {
       const configured = this.isConfigured();
-      const envModel = process.env.VANI_CHAT_MODEL;
       const list = [...MODELS];
+      const envModel = process.env.VANI_CHAT_MODEL || CHAT_MODEL;
       if (envModel && !list.some((m) => m.id === envModel)) {
         list.unshift({
           id: envModel,

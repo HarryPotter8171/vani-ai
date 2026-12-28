@@ -6,6 +6,38 @@ import { logger } from "../utils/logger.js";
 /** Default filename under os.tmpdir() (typically `/tmp` on Railway/Linux). */
 const CREDENTIALS_FILENAME = "vani-gcp-service-account.json";
 
+/** True when a Gemini Developer API key is set in the environment. */
+export function hasGeminiApiKey(env = process.env) {
+  return Boolean(String(env.GEMINI_API_KEY || env.GOOGLE_API_KEY || "").trim());
+}
+
+/** Return the configured Gemini Developer API key, or empty string. */
+export function getGeminiApiKey(env = process.env) {
+  return String(env.GEMINI_API_KEY || env.GOOGLE_API_KEY || "").trim();
+}
+
+/** True when both Vertex AI project and location are configured. */
+export function hasVertexConfig(env = process.env) {
+  return Boolean(
+    String(env.GOOGLE_CLOUD_PROJECT || "").trim() &&
+      String(env.GOOGLE_CLOUD_LOCATION || "").trim()
+  );
+}
+
+/**
+ * Resolve Gemini authentication mode from GOOGLE_GENAI_USE_VERTEXAI and env:
+ *   - "true" / "1"  → "vertex"
+ *   - "false" / "0" → "api-key"
+ *   - unset         → "api-key" when GEMINI_API_KEY/GOOGLE_API_KEY is set, else "vertex"
+ * @returns {"api-key" | "vertex"}
+ */
+export function resolveGeminiAuthMode(env = process.env) {
+  const flag = String(env.GOOGLE_GENAI_USE_VERTEXAI || "").trim().toLowerCase();
+  if (flag === "false" || flag === "0") return "api-key";
+  if (flag === "true" || flag === "1") return "vertex";
+  return hasGeminiApiKey(env) ? "api-key" : "vertex";
+}
+
 /**
  * Parse and validate inline GCP service-account JSON from an env var.
  * @param {string} raw

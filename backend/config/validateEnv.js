@@ -5,6 +5,11 @@ import {
   listSetMongoUriEnvVars,
   validateMongoUriConfig,
 } from "./mongoUri.js";
+import {
+  hasGeminiApiKey,
+  hasVertexConfig,
+  resolveGeminiAuthMode,
+} from "./gcpCredentials.js";
 
 const MIN_SECRET_LENGTH = 32;
 const WEAK_SECRET_PATTERNS = [
@@ -78,16 +83,21 @@ const RULES = [
     hint: "MONGODB_URI must be a valid mongodb:// or mongodb+srv:// URI. Percent-encode special characters in the password. Fix malformed strings before boot.",
   },
   {
-    name: "GOOGLE_CLOUD_PROJECT / GOOGLE_CLOUD_LOCATION",
-    check: () => !!(process.env.GOOGLE_CLOUD_PROJECT && process.env.GOOGLE_CLOUD_LOCATION),
-    hint: "Set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION — required for Gemini/Vertex AI (chat, vision, voice).",
+    name: "Gemini auth (GEMINI_API_KEY / GOOGLE_API_KEY or Vertex GOOGLE_CLOUD_PROJECT + GOOGLE_CLOUD_LOCATION)",
+    check: () => {
+      const mode = resolveGeminiAuthMode();
+      if (mode === "api-key") return hasGeminiApiKey();
+      return hasVertexConfig();
+    },
+    hint: "Set GEMINI_API_KEY (or GOOGLE_API_KEY) for Gemini API-key auth, or set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION for Vertex AI. If GOOGLE_GENAI_USE_VERTEXAI=true, Vertex project and location are required; if false, an API key is required.",
   },
   {
     // Optional: GCP workload identity / attached service accounts (Cloud
     // Run, GKE, Compute Engine) authenticate via ambient credentials with no
-    // key file at all. Only validated *if* a path was actually provided.
+    // key file at all. Only validated when using Vertex AI and a path was set.
     name: "GOOGLE_APPLICATION_CREDENTIALS",
     check: () => {
+      if (resolveGeminiAuthMode() === "api-key") return true;
       const p = process.env.GOOGLE_APPLICATION_CREDENTIALS;
       if (!p) return true;
       try {

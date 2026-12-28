@@ -27,6 +27,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "dependencies": {
     "@google/genai": "^2.15.0",
     "@modelcontextprotocol/sdk": "^1.30.0",

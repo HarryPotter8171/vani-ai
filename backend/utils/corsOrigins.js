@@ -30,13 +30,7 @@ export function isDevLanOrigin(origin) {
   if (!origin) return false;
   try {
     const u = new URL(origin);
-    
-    // Allow HTTPS for tunnelled development
-    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-    
-    // Explicitly allow the ngrok development tunnel
-    if (u.hostname === "washstand-sage-reflected.ngrok-free.dev") return true;
-
+    if (u.protocol !== "http:") return false;
     const port = u.port || "80";
     if (port !== "3000" && port !== "3001") return false;
     return isPrivateLanHostname(u.hostname);
@@ -47,9 +41,6 @@ export function isDevLanOrigin(origin) {
 
 export function getAllowedOrigins() {
   const origins = new Set();
-
-  // Explicitly allow production origin
-  origins.add("https://vani-ai-ten.vercel.app");
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
   if (appUrl) {

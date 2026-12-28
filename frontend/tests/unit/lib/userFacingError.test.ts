@@ -92,19 +92,17 @@ describe('isTechnicalErrorMessage', () => {
 });
 
 describe('isDeveloperMode', () => {
-  const prev = process.env.NODE_ENV;
-
   afterEach(() => {
-    process.env.NODE_ENV = prev;
+    vi.unstubAllEnvs();
   });
 
   it('is true in development', () => {
-    process.env.NODE_ENV = 'development';
+    vi.stubEnv('NODE_ENV', 'development');
     expect(isDeveloperMode()).toBe(true);
   });
 
   it('follows NODE_ENV or localhost hostname', () => {
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     // jsdom hostname is typically localhost → developer mode stays on.
     expect(typeof isDeveloperMode()).toBe('boolean');
   });

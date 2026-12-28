@@ -18,3 +18,4 @@ backend/coverage/
 frontend/coverage/
 frontend/.next/
 frontend/.next-e2e/
+backup/

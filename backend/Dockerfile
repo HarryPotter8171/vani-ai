@@ -11,6 +11,7 @@
 #             shutdown handlers instead of being swallowed by PID 1.
 # ---------------------------------------------------------------------------
 
+# Node >=22.18.0 is required for default-on native TypeScript type-stripping.
 ARG NODE_VERSION=22-bookworm-slim
 # Slim defaults for Public Beta — enable explicitly for full feature images:
 #   --build-arg INSTALL_BROWSER_AUTOMATION=true

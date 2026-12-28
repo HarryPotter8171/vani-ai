@@ -164,7 +164,28 @@ export class WebhookService {
       }
     }
 
-    // Fallback: unsigned / non-gateway payload (local foundation path).
+    // Reject unsigned webhooks in production or whenever a gateway is configured.
+    const gatewaysConfigured =
+      stripeService.isEnabled() || razorpayService.isEnabled();
+    if (process.env.NODE_ENV === "production" || gatewaysConfigured) {
+      const message = gatewaysConfigured
+        ? "Missing or invalid billing webhook signature."
+        : "Billing webhooks are not configured.";
+      const event: WebhookEvent = {
+        id: `bwh_${randomUUID().replace(/-/g, "").slice(0, 14)}`,
+        type: "billing.webhook.rejected",
+        payload: { error: message, reason: "unsigned_webhook_rejected" },
+        receivedAt: new Date().toISOString(),
+        processed: false,
+        error: message,
+      };
+      this.remember(event);
+      const err = new Error(message);
+      (err as Error & { status?: number }).status = gatewaysConfigured ? 401 : 503;
+      throw err;
+    }
+
+    // Fallback: unsigned / non-gateway payload (local non-production dev only).
     const type =
       (typeof opts.type === "string" && opts.type.trim()) ||
       String(opts.payload?.type || "billing.webhook.untyped");
@@ -184,10 +205,7 @@ export class WebhookService {
     return {
       ok: true,
       event,
-      message:
-        stripeService.isEnabled() || razorpayService.isEnabled()
-          ? "Webhook received without valid gateway signature/raw body."
-          : "Webhook accepted (payment gateways not configured).",
+      message: "Webhook accepted (payment gateways not configured).",
     };
   }
 

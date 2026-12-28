@@ -27,7 +27,6 @@ import { initAgentTools, listAgentTools } from "./agents/index.js";
 import { initMcp } from "./mcp/init.js";
 import { initBrowser } from "./browser/init.js";
 import { initCodeInterpreter } from "./services/codeInterpreter/init.js";
-import { initBilling } from "./billing/init.js";
 import { usageTrackingMiddleware } from "./middleware/usageTracking.js";
 import { analyticsLoggingMiddleware } from "./middleware/analyticsLogging.js";
 import { requireMongoReady } from "./middleware/mongoReady.js";
@@ -55,8 +54,6 @@ export function createApp() {
   initMcp();
   initBrowser();
   initCodeInterpreter();
-  // Seed plan catalog when Mongo is already up; otherwise soft-defers.
-  void initBilling();
 
   const app = express();
 

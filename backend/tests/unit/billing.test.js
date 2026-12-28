@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PLAN_DEFS,
+  billingService,
   planService,
   usageService,
+  webhookService,
   monthPeriod,
 } from "../../billing/index.ts";
+import { createAuthedUser } from "../helpers/auth.js";
 
 describe("Billing foundation", () => {
   it("defines Free, Pro, Business, Enterprise plans", () => {
@@ -92,5 +95,46 @@ describe("Billing foundation", () => {
   it("validates usage metrics", () => {
     expect(usageService.isMetric("chat_requests")).toBe(true);
     expect(usageService.isMetric("not_a_metric")).toBe(false);
+  });
+});
+
+describe("Billing production guards", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects local plan upgrades in production when no payment gateway is configured", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("RAZORPAY_KEY_ID", "");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "");
+    const { user } = await createAuthedUser();
+    await expect(
+      billingService.changePlan({
+        userId: String(user._id),
+        email: user.email,
+        planId: "pro",
+      })
+    ).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("rejects unsigned webhooks in production without gateways", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("RAZORPAY_KEY_ID", "");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "");
+    await expect(
+      webhookService.ingest({ payload: { type: "fake.event" }, headers: {} })
+    ).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("rejects unsigned webhooks when a payment gateway is configured", async () => {
+    vi.stubEnv("NODE_ENV", "test");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_dummy_key");
+    vi.stubEnv("RAZORPAY_KEY_ID", "");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "");
+    await expect(
+      webhookService.ingest({ payload: { type: "fake.event" }, headers: {} })
+    ).rejects.toMatchObject({ status: 401 });
   });
 });

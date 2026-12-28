@@ -42,12 +42,16 @@ function browserApiBaseUrl(hostname: string): string {
     hostname,
   });
   if (process.env.NODE_ENV === 'development') {
+    if (process.env.NEXT_PUBLIC_API_PORT?.trim() && isLocalOrLanHost(hostname)) {
+      return `http://${hostname}:${API_PORT}/api`;
+    }
     return `/api`;
   }
-  // Production hostname: optional absolute override, else same-origin /api
+  // Production hostname: optional override, else same-origin /api
   const prod = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   if (prod && safeUrl(prod)) {
-    return prod.replace(/\/$/, '');
+    const base = prod.replace(/\/$/, '');
+    return base.endsWith('/api') ? base : `${base}/api`;
   }
   if (typeof window !== 'undefined') {
     return `${window.location.origin}/api`;
@@ -71,10 +75,12 @@ export function getApiBaseUrl(): string {
       resolved = internal.replace(/\/$/, '');
     } else {
       const prod = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
-      resolved =
-        prod && safeUrl(prod)
-          ? prod.replace(/\/$/, '')
-          : `http://127.0.0.1:${API_PORT}/api`;
+      if (prod && safeUrl(prod)) {
+        const base = prod.replace(/\/$/, '');
+        resolved = base.endsWith('/api') ? base : `${base}/api`;
+      } else {
+        resolved = `http://127.0.0.1:${API_PORT}/api`;
+      }
     }
   }
 
