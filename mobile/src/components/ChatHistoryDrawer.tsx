@@ -39,6 +39,7 @@ interface ChatHistoryDrawerProps {
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onLongPressChat: (chat: ChatSummary) => void;
+  onOpenMemory: () => void;
   onOpenSettings: () => void;
   user: AuthUser | null;
 }
@@ -55,6 +56,7 @@ export function ChatHistoryDrawer({
   onSelectChat,
   onNewChat,
   onLongPressChat,
+  onOpenMemory,
   onOpenSettings,
   user,
 }: ChatHistoryDrawerProps) {
@@ -289,6 +291,24 @@ export function ChatHistoryDrawer({
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
             <Pressable
               onPress={() => {
+                void Haptics.selectionAsync();
+                onOpenChange(false);
+                onOpenMemory();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open memory manager"
+              style={({ pressed }) => [
+                styles.navFooterRow,
+                pressed && { backgroundColor: colors.surfaceVariant },
+              ]}
+            >
+              <Ionicons name="albums-outline" size={20} color={colors.accent} />
+              <Text style={[styles.navFooterLabel, { color: colors.text }]}>Memory</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
                 onOpenChange(false);
                 onOpenSettings();
               }}
@@ -431,7 +451,21 @@ const styles = StyleSheet.create({
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: spacing.sm,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
+    gap: 2,
+  },
+  navFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+  },
+  navFooterLabel: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
   },
   profileRow: {
     flexDirection: 'row',

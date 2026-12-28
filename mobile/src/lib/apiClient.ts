@@ -5,7 +5,12 @@ import type {
   ChatDetail,
   ChatSseEvent,
   ChatSummary,
+  MemoryCategory,
+  MemoryItem,
+  MemoryListResponse,
+  MessageAttachment,
   ModelsResponse,
+  UploadedFileMeta,
 } from '../types/api';
 
 export class ApiError extends Error {
@@ -56,6 +61,10 @@ async function apiRequest<T>(
         ? 'Request cancelled.'
         : 'Unable to reach VANI servers. Check your connection or API URL.';
     throw new ApiError(msg, 0, 'NETWORK_ERROR');
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
   }
 
   const text = await res.text();
@@ -116,6 +125,133 @@ export function logoutBackend(baseUrl: string, token: string | null): Promise<{ 
 
 export function fetchModels(baseUrl: string, token: string): Promise<ModelsResponse> {
   return apiRequest<ModelsResponse>(baseUrl, '/models', { token });
+}
+
+// --- Files -------------------------------------------------------------------
+
+export interface UploadableLocalFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+}
+
+/**
+ * Upload one or more files via multipart `POST /api/files/upload` using the
+ * backend's `"files"` field name. Leaves `Content-Type` unset so fetch/OkHttp
+ * automatically appends the multipart boundary.
+ */
+export async function uploadFilesMultipart(
+  baseUrl: string,
+  token: string,
+  files: UploadableLocalFile[]
+): Promise<UploadedFileMeta[]> {
+  const form = new FormData();
+  for (const file of files) {
+    form.append('files', {
+      uri: file.uri,
+      name: file.name,
+      type: file.mimeType || 'application/octet-stream',
+    } as unknown as Blob);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/files/upload`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: form,
+    });
+  } catch {
+    throw new ApiError('Upload failed. Check your connection and try again.', 0, 'NETWORK_ERROR');
+  }
+
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      json = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      json = null;
+    }
+  }
+
+  if (!res.ok) {
+    const message =
+      (typeof json?.error === 'string' && json.error) ||
+      `Upload failed (${res.status})`;
+    const code = typeof json?.code === 'string' ? json.code : undefined;
+    throw new ApiError(message, res.status, code);
+  }
+
+  return Array.isArray(json?.files) ? (json.files as UploadedFileMeta[]) : [];
+}
+
+export function deleteUploadedFile(
+  baseUrl: string,
+  token: string,
+  fileId: string
+): Promise<void> {
+  return apiRequest<void>(baseUrl, `/files/${encodeURIComponent(fileId)}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+// --- Memory ------------------------------------------------------------------
+
+export function fetchMemories(
+  baseUrl: string,
+  token: string,
+  params?: { q?: string; category?: MemoryCategory | 'all'; limit?: number }
+): Promise<MemoryListResponse> {
+  const qs = new URLSearchParams();
+  qs.set('limit', String(params?.limit ?? 100));
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+  if (params?.category && params.category !== 'all') qs.set('category', params.category);
+  return apiRequest<MemoryListResponse>(baseUrl, `/memory?${qs.toString()}`, { token });
+}
+
+export function createMemoryItem(
+  baseUrl: string,
+  token: string,
+  payload: { content: string; category?: MemoryCategory }
+): Promise<{ memory: MemoryItem; deduplicated?: boolean }> {
+  return apiRequest(baseUrl, '/memory', {
+    method: 'POST',
+    token,
+    body: {
+      content: payload.content,
+      category: payload.category || 'fact',
+      source: 'manual',
+    },
+  });
+}
+
+export function updateMemoryItem(
+  baseUrl: string,
+  token: string,
+  id: string,
+  payload: { content?: string; category?: MemoryCategory }
+): Promise<{ memory: MemoryItem }> {
+  return apiRequest(baseUrl, `/memory/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    token,
+    body: payload,
+  });
+}
+
+export function deleteMemoryItem(
+  baseUrl: string,
+  token: string,
+  id: string
+): Promise<{ deleted: boolean }> {
+  return apiRequest(baseUrl, `/memory/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    token,
+  });
 }
 
 // --- Chats -------------------------------------------------------------------
@@ -179,7 +315,12 @@ export function generateChatTitleRemote(
 export interface StreamChatParams {
   baseUrl: string;
   token: string;
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  messages: Array<{
+    role: 'user' | 'assistant';
+    content: string;
+    attachments?: Array<Pick<MessageAttachment, 'id' | 'fileId' | 'name' | 'mimeType' | 'size' | 'kind'>>;
+  }>;
+  fileIds?: string[];
   chatId?: string | null;
   model?: string | null;
   onEvent: (event: ChatSseEvent) => void;
@@ -285,6 +426,7 @@ export function streamChat(params: StreamChatParams): StreamHandle {
   const payload: Record<string, unknown> = {
     messages: params.messages,
   };
+  if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
   if (params.chatId) payload.chatId = params.chatId;
   if (params.model && params.model !== 'auto') payload.model = params.model;
 

@@ -21,6 +21,15 @@ export interface ChatSummary {
   project?: string | null;
 }
 
+export interface UploadedFileMeta {
+  id: string;
+  filename: string;
+  size: number;
+  mimeType: string;
+  kind: string;
+  createdAt?: string;
+}
+
 export interface MessageAttachment {
   id?: string;
   fileId?: string;
@@ -28,6 +37,34 @@ export interface MessageAttachment {
   mimeType?: string;
   size?: number;
   kind?: string;
+  imageUrl?: string;
+  dataBase64?: string;
+  prompt?: string;
+  localUri?: string;
+}
+
+export interface PendingAttachment {
+  localId: string;
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  kind: string;
+  status: 'uploading' | 'ready' | 'error';
+  fileId?: string;
+  error?: string;
+  /** True when reusing an already-uploaded server image (e.g. Edit Image). */
+  isRemoteRef?: boolean;
+}
+
+export interface ImagePreviewItem {
+  fileId?: string;
+  uri?: string;
+  dataBase64?: string;
+  mimeType?: string;
+  name?: string;
+  size?: number;
+  prompt?: string;
 }
 
 export interface MessageMeta {
@@ -49,6 +86,7 @@ export interface ChatMessage {
   isStreaming?: boolean;
   error?: string;
   toolStatus?: string;
+  imageToolStatus?: string;
   createdAt?: string;
 }
 
@@ -138,4 +176,38 @@ export interface ChatSseEvent {
   chatId?: string | null;
   projectId?: string | null;
   error?: string;
+}
+
+export type MemoryCategory =
+  | 'profile'
+  | 'preference'
+  | 'fact'
+  | 'project'
+  | 'goal'
+  | 'task'
+  | 'tool'
+  | 'conversation';
+
+export interface MemoryItem {
+  id: string;
+  category: MemoryCategory;
+  content: string;
+  value?: string;
+  key?: string | null;
+  importance?: number;
+  scope?: 'temporary' | 'long_term' | 'pinned';
+  expiresAt?: string | null;
+  confidence?: number;
+  tags?: string[];
+  source?: string;
+  chatId?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface MemoryListResponse {
+  memories: MemoryItem[];
+  total: number;
+  limit: number;
+  offset: number;
 }

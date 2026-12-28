@@ -15,7 +15,9 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -24,14 +26,25 @@ import { useTheme } from '../theme/ThemeProvider';
 import {
   ApiError,
   deleteChatById,
+  deleteUploadedFile,
   fetchChatById,
   fetchChatList,
   fetchModels,
   generateChatTitleRemote,
   renameChatTitle,
   streamChat,
+  uploadFilesMultipart,
   type StreamHandle,
 } from '../lib/apiClient';
+import {
+  extractReadyFileIds,
+  inferAttachmentKind,
+  isImageToolName,
+  resolveAttachmentImageUrl,
+  resolveImageToolLabel,
+  toApiAttachments,
+  toChatMessageAttachments,
+} from '../lib/attachments';
 import {
   getCachedChatList,
   getSelectedModelKey,
@@ -40,17 +53,26 @@ import {
 } from '../lib/storage';
 import { STARTER_PROMPTS } from '../lib/constants';
 import { radius, spacing } from '../theme/colors';
-import { ChatComposer } from '../components/ChatComposer';
+import { AttachmentSheet } from '../components/AttachmentSheet';
+import { ChatComposer, type ChatComposerInputRef } from '../components/ChatComposer';
 import { ChatHistoryDrawer } from '../components/ChatHistoryDrawer';
 import {
-  AttachmentsPreviewSheet,
   ChatOptionsSheet,
   DeleteChatModal,
   RenameChatModal,
 } from '../components/ChatActionSheets';
+import { ImageLightboxModal } from '../components/ImageLightboxModal';
 import { MessageRow } from '../components/MessageRow';
 import { ModelSelectorSheet } from '../components/ModelSelectorSheet';
-import type { ChatMessage, ChatSummary, ModelInfo, ProviderInfo } from '../types/api';
+import type {
+  ChatMessage,
+  ChatSummary,
+  ImagePreviewItem,
+  MessageAttachment,
+  ModelInfo,
+  PendingAttachment,
+  ProviderInfo,
+} from '../types/api';
 
 function makeLocalId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -69,6 +91,14 @@ export default function ChatScreen() {
   const [isLoadingChat, setIsLoadingChat] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
+  // Composer attachments (uploads + remote edit references)
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const composerInputRef = useRef<ChatComposerInputRef | null>(null);
+
+  // Full-screen image viewer
+  const [lightboxImage, setLightboxImage] = useState<ImagePreviewItem | null>(null);
+
   // Drawer & chat history
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [chats, setChats] = useState<ChatSummary[]>([]);
@@ -86,9 +116,6 @@ export default function ChatScreen() {
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
 
-  // Phase 2 attachment preview sheet
-  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
-
   // Scroll tracking
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const stickToBottomRef = useRef(true);
@@ -97,7 +124,6 @@ export default function ChatScreen() {
   const streamRef = useRef<StreamHandle | null>(null);
   const lastBackPressRef = useRef(0);
 
-  // Track keyboard state cleanly for safe-area bottom inset
   useEffect(() => {
     const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
     const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
@@ -107,7 +133,6 @@ export default function ChatScreen() {
     };
   }, []);
 
-  // Abort any live stream on unmount
   useEffect(() => {
     return () => {
       streamRef.current?.abort();
@@ -152,7 +177,6 @@ export default function ChatScreen() {
     }
   }, [apiBaseUrl, token, handleUnauthorized]);
 
-  // Hydrate cached chats + selected model instantly, then fetch fresh lists
   useEffect(() => {
     if (!token) return;
     let active = true;
@@ -171,10 +195,14 @@ export default function ChatScreen() {
   }, [token, refreshChats, loadModels]);
 
   // Android hardware back button hierarchy:
-  // sheet -> modal -> drawer -> double-back to exit
+  // lightbox -> sheet -> modal -> drawer -> double-back to exit
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (lightboxImage) {
+        setLightboxImage(null);
+        return true;
+      }
       if (attachmentsOpen) {
         setAttachmentsOpen(false);
         return true;
@@ -210,6 +238,7 @@ export default function ChatScreen() {
     });
     return () => sub.remove();
   }, [
+    lightboxImage,
     attachmentsOpen,
     modelSheetOpen,
     renameChat,
@@ -238,6 +267,215 @@ export default function ChatScreen() {
     void setSelectedModelKey(modelKey);
   }, []);
 
+  // --- Native Attachment Picking & Upload -----------------------------------
+
+  const uploadSinglePending = useCallback(
+    async (item: PendingAttachment) => {
+      if (!token) return;
+      try {
+        const uploaded = await uploadFilesMultipart(apiBaseUrl, token, [
+          { uri: item.uri, name: item.name, mimeType: item.mimeType },
+        ]);
+        const meta = uploaded[0];
+        if (!meta?.id) throw new Error('Upload succeeded without a file ID.');
+
+        setPendingAttachments((prev) =>
+          prev.map((att) =>
+            att.localId === item.localId
+              ? {
+                  ...att,
+                  status: 'ready',
+                  fileId: meta.id,
+                  name: meta.filename || att.name,
+                  mimeType: meta.mimeType || att.mimeType,
+                  size: meta.size || att.size,
+                  kind: meta.kind || att.kind,
+                  error: undefined,
+                }
+              : att
+          )
+        );
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          await handleUnauthorized();
+          return;
+        }
+        const message = err instanceof Error ? err.message : 'Upload failed';
+        setPendingAttachments((prev) =>
+          prev.map((att) =>
+            att.localId === item.localId ? { ...att, status: 'error', error: message } : att
+          )
+        );
+        showToast(message, 'error');
+      }
+    },
+    [apiBaseUrl, token, handleUnauthorized, showToast]
+  );
+
+  const enqueueFiles = useCallback(
+    (items: Array<{ uri: string; name: string; mimeType: string; size: number }>) => {
+      if (items.length === 0) return;
+      const queued: PendingAttachment[] = items.map((f) => ({
+        localId: makeLocalId('att'),
+        uri: f.uri,
+        name: f.name,
+        mimeType: f.mimeType || 'application/octet-stream',
+        size: f.size || 0,
+        kind: inferAttachmentKind(f.name, f.mimeType),
+        status: 'uploading',
+      }));
+      setPendingAttachments((prev) => [...prev, ...queued]);
+      for (const item of queued) {
+        void uploadSinglePending(item);
+      }
+    },
+    [uploadSinglePending]
+  );
+
+  const handlePickCamera = useCallback(async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        showToast('Camera permission is required to take a photo.', 'error');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+        exif: false,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      enqueueFiles(
+        result.assets.map((asset, idx) => ({
+          uri: asset.uri,
+          name: asset.fileName || `camera-${Date.now()}-${idx + 1}.jpg`,
+          mimeType: asset.mimeType || 'image/jpeg',
+          size: asset.fileSize || 0,
+        }))
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to open camera', 'error');
+    }
+  }, [enqueueFiles, showToast]);
+
+  const handlePickPhotos = useCallback(async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showToast('Photo library permission is required to attach images.', 'error');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 5,
+        quality: 0.85,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      enqueueFiles(
+        result.assets.map((asset, idx) => ({
+          uri: asset.uri,
+          name: asset.fileName || `photo-${Date.now()}-${idx + 1}.jpg`,
+          mimeType: asset.mimeType || 'image/jpeg',
+          size: asset.fileSize || 0,
+        }))
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to open gallery', 'error');
+    }
+  }, [enqueueFiles, showToast]);
+
+  const handlePickFiles = useCallback(async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/vnd.ms-excel',
+          'text/csv',
+          'text/plain',
+          'text/markdown',
+        ],
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      enqueueFiles(
+        result.assets.map((asset) => ({
+          uri: asset.uri,
+          name: asset.name || `document-${Date.now()}`,
+          mimeType: asset.mimeType || 'application/octet-stream',
+          size: asset.size || 0,
+        }))
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to pick files', 'error');
+    }
+  }, [enqueueFiles, showToast]);
+
+  const handleRemoveAttachment = useCallback(
+    (localId: string) => {
+      const target = pendingAttachments.find((a) => a.localId === localId);
+      setPendingAttachments((prev) => prev.filter((a) => a.localId !== localId));
+      // Best-effort cleanup of newly uploaded server files (never delete existing chat images!)
+      if (target?.fileId && !target.isRemoteRef && token) {
+        void deleteUploadedFile(apiBaseUrl, token, target.fileId).catch(() => {});
+      }
+    },
+    [pendingAttachments, apiBaseUrl, token]
+  );
+
+  const handleRetryAttachment = useCallback(
+    (localId: string) => {
+      const target = pendingAttachments.find((a) => a.localId === localId);
+      if (!target) return;
+      const retrying: PendingAttachment = { ...target, status: 'uploading', error: undefined };
+      setPendingAttachments((prev) =>
+        prev.map((a) => (a.localId === localId ? retrying : a))
+      );
+      void uploadSinglePending(retrying);
+    },
+    [pendingAttachments, uploadSinglePending]
+  );
+
+  const handleEditImageFromLightbox = useCallback(
+    (img: ImagePreviewItem) => {
+      setLightboxImage(null);
+      if (!img.fileId) {
+        showToast('This image cannot be edited because it was not saved to the server.', 'error');
+        return;
+      }
+      const resolved = resolveAttachmentImageUrl(
+        { fileId: img.fileId, imageUrl: img.uri, mimeType: img.mimeType },
+        apiBaseUrl
+      );
+      if (!resolved) return;
+
+      const refAttachment: PendingAttachment = {
+        localId: makeLocalId('edit'),
+        uri: resolved.uri,
+        name: img.prompt || img.name || 'image-to-edit.png',
+        mimeType: img.mimeType || 'image/png',
+        size: img.size || 0,
+        kind: 'image',
+        status: 'ready',
+        fileId: img.fileId,
+        isRemoteRef: true,
+      };
+      setPendingAttachments((prev) => {
+        if (prev.some((a) => a.fileId === img.fileId)) return prev;
+        return [...prev, refAttachment];
+      });
+      setTimeout(() => {
+        composerInputRef.current?.focus();
+      }, 260);
+    },
+    [apiBaseUrl, showToast]
+  );
+
+  // --- Chat Lifecycle & Streaming -------------------------------------------
+
   const handleStop = useCallback(() => {
     streamRef.current?.abort();
     streamRef.current = null;
@@ -245,7 +483,13 @@ export default function ChatScreen() {
     setMessages((prev) =>
       prev.map((m) =>
         m.isStreaming
-          ? { ...m, isStreaming: false, wasInterrupted: true, toolStatus: undefined }
+          ? {
+              ...m,
+              isStreaming: false,
+              wasInterrupted: true,
+              toolStatus: undefined,
+              imageToolStatus: undefined,
+            }
           : m
       )
     );
@@ -257,6 +501,7 @@ export default function ChatScreen() {
     setIsStreaming(false);
     setActiveChatId(null);
     setMessages([]);
+    setPendingAttachments([]);
     setInput('');
     stickToBottomRef.current = true;
     setShowScrollFab(false);
@@ -284,6 +529,7 @@ export default function ChatScreen() {
             createdAt: m.createdAt,
           }));
         setMessages(mapped);
+        setPendingAttachments([]);
         stickToBottomRef.current = true;
         scrollToBottom(false);
       } catch (err) {
@@ -304,10 +550,17 @@ export default function ChatScreen() {
 
   const sendHistory = useCallback(
     (
-      historyForApi: Array<{ role: 'user' | 'assistant'; content: string }>,
+      historyForApi: Array<{
+        role: 'user' | 'assistant';
+        content: string;
+        attachments?: Array<
+          Pick<MessageAttachment, 'id' | 'fileId' | 'name' | 'mimeType' | 'size' | 'kind'>
+        >;
+      }>,
       assistantId: string,
       chatIdForRequest: string | null,
-      isFirstTurn: boolean
+      isFirstTurn: boolean,
+      fileIds?: string[]
     ) => {
       if (!token) return;
       setIsStreaming(true);
@@ -321,6 +574,7 @@ export default function ChatScreen() {
         baseUrl: apiBaseUrl,
         token,
         messages: historyForApi,
+        fileIds,
         chatId: chatIdForRequest,
         model: selectedModelKey,
         onEvent: (event) => {
@@ -342,19 +596,66 @@ export default function ChatScreen() {
           }
 
           if (event.tool) {
+            const isImgTool = isImageToolName(event.tool.name);
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId
-                  ? {
+              prev.map((m) => {
+                if (m.id !== assistantId) return m;
+                if (event.tool?.status === 'start') {
+                  if (isImgTool) {
+                    return {
                       ...m,
-                      toolStatus:
-                        event.tool?.status === 'start'
-                          ? event.tool.displayName || event.tool.name || 'Working…'
-                          : undefined,
-                    }
-                  : m
-              )
+                      imageToolStatus: resolveImageToolLabel(
+                        event.tool.name,
+                        event.tool.displayName
+                      ),
+                      toolStatus: undefined,
+                    };
+                  }
+                  return {
+                    ...m,
+                    toolStatus: event.tool.displayName || event.tool.name || 'Working…',
+                  };
+                }
+                return {
+                  ...m,
+                  imageToolStatus: isImgTool ? undefined : m.imageToolStatus,
+                  toolStatus: isImgTool ? m.toolStatus : undefined,
+                  ...(event.tool?.ok === false && event.tool.error
+                    ? { error: event.tool.error }
+                    : {}),
+                };
+              })
             );
+            if (stickToBottomRef.current) scrollToBottom(false);
+          }
+
+          if (event.image) {
+            const img = event.image;
+            const imgAtt: MessageAttachment = {
+              id: img.fileId,
+              fileId: img.fileId,
+              name: img.prompt || 'Generated image',
+              prompt: img.prompt,
+              mimeType: img.mimeType || 'image/png',
+              size: img.size,
+              kind: 'image',
+              imageUrl: img.imageUrl,
+              dataBase64: img.dataBase64,
+            };
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id !== assistantId) return m;
+                const existing = m.attachments || [];
+                const alreadyAdded =
+                  img.fileId && existing.some((a) => a.fileId === img.fileId);
+                return {
+                  ...m,
+                  imageToolStatus: undefined,
+                  attachments: alreadyAdded ? existing : [...existing, imgAtt],
+                };
+              })
+            );
+            if (stickToBottomRef.current) scrollToBottom(true);
           }
 
           if (event.delta) {
@@ -396,7 +697,13 @@ export default function ChatScreen() {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
-                  ? { ...m, error: event.error, isStreaming: false, toolStatus: undefined }
+                  ? {
+                      ...m,
+                      error: event.error,
+                      isStreaming: false,
+                      toolStatus: undefined,
+                      imageToolStatus: undefined,
+                    }
                   : m
               )
             );
@@ -417,7 +724,13 @@ export default function ChatScreen() {
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantId
-                ? { ...m, error: err.message, isStreaming: false, toolStatus: undefined }
+                ? {
+                    ...m,
+                    error: err.message,
+                    isStreaming: false,
+                    toolStatus: undefined,
+                    imageToolStatus: undefined,
+                  }
                 : m
             )
           );
@@ -427,7 +740,14 @@ export default function ChatScreen() {
           setIsStreaming(false);
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === assistantId ? { ...m, isStreaming: false, toolStatus: undefined } : m
+              m.id === assistantId
+                ? {
+                    ...m,
+                    isStreaming: false,
+                    toolStatus: undefined,
+                    imageToolStatus: undefined,
+                  }
+                : m
             )
           );
 
@@ -456,13 +776,23 @@ export default function ChatScreen() {
 
   const handleSendText = useCallback(
     (rawText: string) => {
+      if (isStreaming || !token) return;
+      if (pendingAttachments.some((a) => a.status === 'uploading')) {
+        showToast('Wait for uploads to finish before sending.');
+        return;
+      }
+
+      const readyMsgAtts = toChatMessageAttachments(pendingAttachments);
+      const readyApiAtts = toApiAttachments(pendingAttachments);
+      const fileIds = extractReadyFileIds(pendingAttachments);
       const text = rawText.trim();
-      if (!text || isStreaming || !token) return;
+      if (!text && readyApiAtts.length === 0) return;
 
       const userMsg: ChatMessage = {
         id: makeLocalId('u'),
         role: 'user',
         content: text,
+        ...(readyMsgAtts.length > 0 ? { attachments: readyMsgAtts } : {}),
       };
       const assistantId = makeLocalId('a');
       const assistantPlaceholder: ChatMessage = {
@@ -476,21 +806,40 @@ export default function ChatScreen() {
       const historyForApi = [
         ...messages
           .filter((m) => m.role === 'user' || m.role === 'assistant')
-          .filter((m) => !m.error && m.content.trim().length > 0)
-          .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
-        { role: 'user' as const, content: text },
+          .filter((m) => !m.error && (m.content.trim().length > 0 || (m.attachments?.length ?? 0) > 0))
+          .map((m) => ({
+            role: m.role as 'user' | 'assistant',
+            content: m.content,
+            ...(m.attachments?.length
+              ? {
+                  attachments: m.attachments.map((a) => ({
+                    id: a.id || a.fileId,
+                    fileId: a.fileId || a.id,
+                    name: a.name,
+                    mimeType: a.mimeType,
+                    size: a.size,
+                    kind: a.kind,
+                  })),
+                }
+              : {}),
+          })),
+        {
+          role: 'user' as const,
+          content: text || (readyApiAtts.length > 0 ? 'Please analyze the attached file(s).' : ''),
+          ...(readyApiAtts.length > 0 ? { attachments: readyApiAtts } : {}),
+        },
       ];
 
       setMessages((prev) => [...prev, userMsg, assistantPlaceholder]);
       setInput('');
-      sendHistory(historyForApi, assistantId, activeChatId, isFirstTurn);
+      setPendingAttachments([]);
+      sendHistory(historyForApi, assistantId, activeChatId, isFirstTurn, fileIds);
     },
-    [isStreaming, token, messages, activeChatId, sendHistory]
+    [isStreaming, token, pendingAttachments, messages, activeChatId, sendHistory, showToast]
   );
 
   const handleRegenerate = useCallback(() => {
     if (isStreaming || !token) return;
-    // Drop the trailing assistant message and re-send up through the last user turn
     let lastUserIdx = -1;
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       if (messages[i].role === 'user') {
@@ -504,8 +853,23 @@ export default function ChatScreen() {
     const assistantId = makeLocalId('a');
     const historyForApi = kept
       .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .filter((m) => m.content.trim().length > 0)
-      .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+      .filter((m) => m.content.trim().length > 0 || (m.attachments?.length ?? 0) > 0)
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.content,
+        ...(m.attachments?.length
+          ? {
+              attachments: m.attachments.map((a) => ({
+                id: a.id || a.fileId,
+                fileId: a.fileId || a.id,
+                name: a.name,
+                mimeType: a.mimeType,
+                size: a.size,
+                kind: a.kind,
+              })),
+            }
+          : {}),
+      }));
 
     setMessages([...kept, { id: assistantId, role: 'assistant', content: '', isStreaming: true }]);
     sendHistory(historyForApi, assistantId, activeChatId, false);
@@ -693,7 +1057,10 @@ export default function ChatScreen() {
                   message={item}
                   isLastAssistant={item.id === lastAssistantId}
                   isBusy={isStreaming}
+                  apiBaseUrl={apiBaseUrl}
+                  authToken={token}
                   onRegenerate={handleRegenerate}
+                  onOpenImage={setLightboxImage}
                 />
               )}
             />
@@ -727,9 +1094,17 @@ export default function ChatScreen() {
           onChangeText={setInput}
           onSend={() => handleSendText(input)}
           onStop={handleStop}
-          onAttachPress={() => setAttachmentsOpen(true)}
+          onAttachPress={() => {
+            Keyboard.dismiss();
+            setAttachmentsOpen(true);
+          }}
           isStreaming={isStreaming}
           keyboardOpen={keyboardOpen}
+          attachments={pendingAttachments}
+          authToken={token}
+          onRemoveAttachment={handleRemoveAttachment}
+          onRetryAttachment={handleRetryAttachment}
+          inputRef={composerInputRef}
         />
       </KeyboardAvoidingView>
 
@@ -750,6 +1125,7 @@ export default function ChatScreen() {
         }}
         onNewChat={handleNewChat}
         onLongPressChat={(chat) => setOptionsChat(chat)}
+        onOpenMemory={() => router.push('/memory')}
         onOpenSettings={() => router.push('/settings')}
         user={user}
       />
@@ -769,9 +1145,26 @@ export default function ChatScreen() {
         }}
       />
 
-      <AttachmentsPreviewSheet
+      <AttachmentSheet
         visible={attachmentsOpen}
         onClose={() => setAttachmentsOpen(false)}
+        onPickCamera={() => {
+          void handlePickCamera();
+        }}
+        onPickPhotos={() => {
+          void handlePickPhotos();
+        }}
+        onPickFiles={() => {
+          void handlePickFiles();
+        }}
+      />
+
+      <ImageLightboxModal
+        image={lightboxImage}
+        apiBaseUrl={apiBaseUrl}
+        token={token}
+        onClose={() => setLightboxImage(null)}
+        onEditImage={handleEditImageFromLightbox}
       />
 
       <ChatOptionsSheet

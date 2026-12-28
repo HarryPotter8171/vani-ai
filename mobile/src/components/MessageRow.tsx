@@ -1,13 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { MarkdownText } from './MarkdownText';
+import {
+  formatFileSize,
+  isImageAttachment,
+  resolveAttachmentImageUrl,
+} from '../lib/attachments';
 import { useTheme } from '../theme/ThemeProvider';
 import { useToast } from '../context/ToastContext';
 import { radius, spacing } from '../theme/colors';
-import type { ChatMessage } from '../types/api';
+import type { ChatMessage, ImagePreviewItem, MessageAttachment } from '../types/api';
 
 function TypingDots() {
   const { colors } = useTheme();
@@ -41,16 +47,109 @@ function TypingDots() {
   );
 }
 
+function ImageShimmerCard({ label }: { label: string }) {
+  const { colors } = useTheme();
+  const shimmer = useRef(new Animated.Value(0.45)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmer, { toValue: 0.9, duration: 800, useNativeDriver: true }),
+        Animated.timing(shimmer, { toValue: 0.45, duration: 800, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [shimmer]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.imageShimmer,
+        {
+          backgroundColor: colors.surfaceVariant,
+          borderColor: colors.border,
+          opacity: shimmer,
+        },
+      ]}
+    >
+      <Ionicons name="color-wand-outline" size={28} color={colors.accent} />
+      <Text style={[styles.imageShimmerLabel, { color: colors.textSecondary }]}>
+        {label}
+      </Text>
+    </Animated.View>
+  );
+}
+
+function AttachmentImageCard({
+  attachment,
+  apiBaseUrl,
+  authToken,
+  compact,
+  onPress,
+}: {
+  attachment: MessageAttachment;
+  apiBaseUrl: string;
+  authToken: string | null;
+  compact?: boolean;
+  onPress: (preview: ImagePreviewItem) => void;
+}) {
+  const { colors } = useTheme();
+  const resolved = resolveAttachmentImageUrl(attachment, apiBaseUrl);
+  if (!resolved) return null;
+
+  const source =
+    resolved.needsAuth && authToken
+      ? { uri: resolved.uri, headers: { Authorization: `Bearer ${authToken}` } }
+      : { uri: resolved.uri };
+
+  return (
+    <Pressable
+      onPress={() =>
+        onPress({
+          fileId: attachment.fileId || attachment.id,
+          uri: attachment.localUri || attachment.imageUrl,
+          dataBase64: attachment.dataBase64,
+          mimeType: attachment.mimeType,
+          name: attachment.name,
+          size: attachment.size,
+          prompt: attachment.prompt || attachment.name,
+        })
+      }
+      style={({ pressed }) => [
+        compact ? styles.userImageCard : styles.assistantImageCard,
+        { backgroundColor: colors.surfaceVariant, borderColor: colors.border },
+        pressed && { opacity: 0.88 },
+      ]}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={attachment.prompt || attachment.name || 'Open image'}
+    >
+      <Image
+        source={source}
+        contentFit="cover"
+        transition={180}
+        style={compact ? styles.userImage : styles.assistantImage}
+      />
+    </Pressable>
+  );
+}
+
 export const MessageRow = React.memo(function MessageRow({
   message,
   isLastAssistant,
   isBusy,
+  apiBaseUrl,
+  authToken,
   onRegenerate,
+  onOpenImage,
 }: {
   message: ChatMessage;
   isLastAssistant: boolean;
   isBusy: boolean;
+  apiBaseUrl: string;
+  authToken: string | null;
   onRegenerate: () => void;
+  onOpenImage: (preview: ImagePreviewItem) => void;
 }) {
   const { colors } = useTheme();
   const { showToast } = useToast();
@@ -62,19 +161,64 @@ export const MessageRow = React.memo(function MessageRow({
     showToast('Copied to clipboard', 'success');
   };
 
+  const attachments = message.attachments || [];
+  const imageAtts = attachments.filter(isImageAttachment);
+  const fileAtts = attachments.filter((a) => !isImageAttachment(a));
+
   if (message.role === 'user') {
     return (
       <View style={styles.userRow}>
-        <Pressable
-          onLongPress={() => {
-            void handleCopy();
-          }}
-          style={[styles.userBubble, { backgroundColor: colors.userBubble }]}
-        >
-          <Text selectable style={[styles.userText, { color: colors.userBubbleText }]}>
-            {message.content}
-          </Text>
-        </Pressable>
+        {imageAtts.length > 0 ? (
+          <View style={styles.userImagesWrap}>
+            {imageAtts.map((att, idx) => (
+              <AttachmentImageCard
+                key={att.fileId || att.id || `${idx}`}
+                attachment={att}
+                apiBaseUrl={apiBaseUrl}
+                authToken={authToken}
+                compact
+                onPress={onOpenImage}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {fileAtts.length > 0 ? (
+          <View style={styles.userFilesWrap}>
+            {fileAtts.map((att, idx) => (
+              <View
+                key={att.fileId || att.id || `${idx}`}
+                style={[
+                  styles.docChip,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="document-text-outline" size={16} color={colors.accent} />
+                <Text style={[styles.docChipName, { color: colors.text }]} numberOfLines={1}>
+                  {att.name || 'Document'}
+                </Text>
+                {att.size ? (
+                  <Text style={[styles.docChipSize, { color: colors.textMuted }]}>
+                    {formatFileSize(att.size)}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {message.content ? (
+          <Pressable
+            onLongPress={() => {
+              void handleCopy();
+            }}
+            style={[styles.userBubble, { backgroundColor: colors.userBubble }]}
+          >
+            <Text selectable style={[styles.userText, { color: colors.userBubbleText }]}>
+              {message.content}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
@@ -98,7 +242,9 @@ export const MessageRow = React.memo(function MessageRow({
         ) : null}
       </View>
 
-      {message.toolStatus ? (
+      {message.imageToolStatus ? (
+        <ImageShimmerCard label={message.imageToolStatus} />
+      ) : message.toolStatus ? (
         <View
           style={[
             styles.toolChip,
@@ -112,9 +258,23 @@ export const MessageRow = React.memo(function MessageRow({
         </View>
       ) : null}
 
+      {imageAtts.length > 0 ? (
+        <View style={styles.assistantImagesWrap}>
+          {imageAtts.map((att, idx) => (
+            <AttachmentImageCard
+              key={att.fileId || att.id || `${idx}`}
+              attachment={att}
+              apiBaseUrl={apiBaseUrl}
+              authToken={authToken}
+              onPress={onOpenImage}
+            />
+          ))}
+        </View>
+      ) : null}
+
       {message.content ? (
         <MarkdownText content={message.content} />
-      ) : message.isStreaming ? (
+      ) : message.isStreaming && !message.imageToolStatus ? (
         <TypingDots />
       ) : null}
 
@@ -136,7 +296,7 @@ export const MessageRow = React.memo(function MessageRow({
         </View>
       ) : null}
 
-      {!message.isStreaming && (message.content || message.error) ? (
+      {!message.isStreaming && (message.content || message.error || imageAtts.length > 0) ? (
         <View style={styles.actionsRow}>
           {message.content ? (
             <Pressable
@@ -173,10 +333,51 @@ export const MessageRow = React.memo(function MessageRow({
 
 const styles = StyleSheet.create({
   userRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.lg,
+    gap: spacing.xs + 2,
+  },
+  userImagesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: spacing.xs + 2,
+    maxWidth: '86%',
+  },
+  userImageCard: {
+    width: 148,
+    height: 148,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  userImage: {
+    width: '100%',
+    height: '100%',
+  },
+  userFilesWrap: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+    maxWidth: '84%',
+  },
+  docChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    maxWidth: '100%',
+  },
+  docChipName: {
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  docChipSize: {
+    fontSize: 11.5,
   },
   userBubble: {
     maxWidth: '82%',
@@ -229,6 +430,37 @@ const styles = StyleSheet.create({
   toolText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  imageShimmer: {
+    width: '100%',
+    aspectRatio: 1,
+    maxHeight: 300,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  imageShimmerLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  assistantImagesWrap: {
+    gap: spacing.sm,
+    marginBottom: spacing.sm + 2,
+  },
+  assistantImageCard: {
+    width: '100%',
+    aspectRatio: 1,
+    maxHeight: 340,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  assistantImage: {
+    width: '100%',
+    height: '100%',
   },
   dotsRow: {
     flexDirection: 'row',
