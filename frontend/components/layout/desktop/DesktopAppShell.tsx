@@ -59,8 +59,20 @@ export interface DesktopAppShellProps {
   onDuplicateProject: (projectId: string) => Promise<void> | void;
   onArchiveProject: (projectId: string) => Promise<void> | void;
   onPinProject: (projectId: string, pinned: boolean) => Promise<void> | void;
-  onUploadKnowledge: (projectId: string, file: any) => Promise<void> | void;
-  onSaveMemory: (projectId: string, memory: any) => Promise<void> | void;
+  onUploadKnowledge: (
+    projectId: string,
+    file: {
+      name: string;
+      mimeType: string;
+      size: number;
+      kind: string;
+      dataBase64: string;
+    }
+  ) => Promise<void> | void;
+  onSaveMemory: (
+    projectId: string,
+    memory: { category: string; key: string; value: string }
+  ) => Promise<void> | void;
   onSelectChat: (chatId: string) => void;
   onSearchProjects: (q: string) => void;
   onOpenMemory: () => void;

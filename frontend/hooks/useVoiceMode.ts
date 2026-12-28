@@ -163,8 +163,9 @@ export function useVoiceMode({
   const speakBufferRef = useRef('');
   const lastAssistantIdRef = useRef<string | null>(null);
   /** Assistant message id we already spoke (exactly once). */
-  const runtimeRef = useRef(getVoiceRuntime());
-  const engineRef = useRef(runtimeRef.current.lifecycle);
+  const [voiceRuntime] = useState(() => getVoiceRuntime());
+  const runtimeRef = useRef(voiceRuntime);
+  const engineRef = useRef(voiceRuntime.lifecycle);
   const listenCycleIdRef = useRef(0);
   const sendCommittedUtteranceRef = useRef<(text: string) => Promise<void>>(
     async () => undefined
@@ -639,21 +640,23 @@ export function useVoiceMode({
     }
 
     if (!last.isStreaming) {
-      setTurns((prev) => {
-        const idx = prev.findIndex((t) => t.id === `a:${last.id}`);
-        if (idx >= 0) {
-          if (prev[idx].text === full) return prev;
-          return prev.map((t, i) => (i === idx ? { ...t, text: full } : t));
-        }
-        return [
-          ...prev,
-          {
-            id: `a:${last.id}`,
-            role: 'assistant' as const,
-            text: full,
-            at: new Date().toISOString(),
-          },
-        ];
+      queueMicrotask(() => {
+        setTurns((prev) => {
+          const idx = prev.findIndex((t) => t.id === `a:${last.id}`);
+          if (idx >= 0) {
+            if (prev[idx].text === full) return prev;
+            return prev.map((t, i) => (i === idx ? { ...t, text: full } : t));
+          }
+          return [
+            ...prev,
+            {
+              id: `a:${last.id}`,
+              role: 'assistant' as const,
+              text: full,
+              at: new Date().toISOString(),
+            },
+          ];
+        });
       });
     }
 

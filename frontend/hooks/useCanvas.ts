@@ -99,12 +99,15 @@ export function useCanvas({ chatId, onError, onGateDenial }: UseCanvasOptions) {
 
   // Restore remembered desktop panel width once on mount.
   useEffect(() => {
-    setPanelWidthState((prev) => {
-      const stored = readStoredPanelWidth();
-      if (typeof window === 'undefined') return stored || prev;
-      const max = Math.floor(window.innerWidth * MAX_WIDTH_RATIO);
-      return Math.min(Math.max(stored, MIN_WIDTH), Math.max(max, MIN_WIDTH));
+    const id = requestAnimationFrame(() => {
+      setPanelWidthState((prev) => {
+        const stored = readStoredPanelWidth();
+        if (typeof window === 'undefined') return stored || prev;
+        const max = Math.floor(window.innerWidth * MAX_WIDTH_RATIO);
+        return Math.min(Math.max(stored, MIN_WIDTH), Math.max(max, MIN_WIDTH));
+      });
     });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const reportError = useCallback((err: unknown, fallback: string) => {

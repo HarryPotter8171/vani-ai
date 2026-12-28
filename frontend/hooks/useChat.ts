@@ -553,12 +553,18 @@ export function useChat(options?: UseChatOptions) {
                   )
                 );
               }
-            } else if (
-              event.image?.dataBase64 ||
-              event.image?.fileId ||
-              (event.image as any)?.imageUrl
-            ) {
-              const image = event.image as any;
+            } else if (event.image) {
+              const image = event.image as {
+                mimeType?: string;
+                fileId?: string;
+                dataBase64?: string;
+                imageUrl?: string;
+                prompt?: string;
+                size?: number;
+              };
+              if (!image.dataBase64 && !image.fileId && !image.imageUrl) {
+                continue;
+              }
               const mimeType = image.mimeType || 'image/png';
               const fileId = image.fileId || undefined;
               const previewUrl = image.dataBase64

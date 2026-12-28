@@ -94,7 +94,10 @@ function MessageActionsInner({
   const isDesktop = useIsDesktop();
   const liked = feedbackProp !== undefined ? feedbackProp : localFeedback;
 
-  useEffect(() => setPortalReady(true), []);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setPortalReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   useOnClickOutside(moreRef, () => setMoreOpen(false), moreOpen && isDesktop);
 
   useEffect(() => {

@@ -42,8 +42,10 @@ export function useMessageTts(options?: {
   const keepAliveRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const onErrorRef = useRef(options?.onError);
 
-  ttsStateRef.current = ttsState;
-  onErrorRef.current = options?.onError;
+  useEffect(() => {
+    ttsStateRef.current = ttsState;
+    onErrorRef.current = options?.onError;
+  }, [ttsState, options?.onError]);
 
   const stopKeepAlive = useCallback(() => {
     if (keepAliveRef.current) {

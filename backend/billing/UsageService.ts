@@ -74,7 +74,7 @@ export class UsageService {
           metrics: emptyMetrics(),
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     ).lean();
     return serializeUsage(doc as Record<string, unknown>, String(userId));
   }
@@ -107,7 +107,7 @@ export class UsageService {
             periodStart: start,
           },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       ).lean();
 
       // Floor storage at 0 if deletes overshoot

@@ -81,7 +81,7 @@ export function createMongoBrowserPermissionStore() {
               alwaysDeny: Boolean(record.alwaysDeny),
             },
           },
-          { upsert: true, new: true, runValidators: true }
+          { upsert: true, returnDocument: "after", runValidators: true }
         );
         return {
           userId: String(doc.user),

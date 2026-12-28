@@ -233,22 +233,18 @@ export default function ContextPanel({
     open && (surface === 'files' || surface === 'project') ? projectId : null
   );
 
-  const [title, setTitle] = useState('Context');
-
-  useEffect(() => {
-    const map: Record<ContextSurface, string> = {
-      conversation: 'Conversation',
-      canvas: 'Canvas',
-      files: 'Files',
-      research: 'Research',
-      memory: 'Memory',
-      tasks: 'Tasks',
-      agents: 'Agents',
-      project: 'Project',
-      automation: 'Automation',
-    };
-    setTitle(map[surface] || 'Context');
-  }, [surface]);
+  const SURFACE_TITLES: Record<ContextSurface, string> = {
+    conversation: 'Conversation',
+    canvas: 'Canvas',
+    files: 'Files',
+    research: 'Research',
+    memory: 'Memory',
+    tasks: 'Tasks',
+    agents: 'Agents',
+    project: 'Project',
+    automation: 'Automation',
+  };
+  const title = SURFACE_TITLES[surface] || 'Context';
 
   return (
     <>

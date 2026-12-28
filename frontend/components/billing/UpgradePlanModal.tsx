@@ -27,7 +27,10 @@ export default function UpgradePlanModal({
   onUpgrade,
 }: UpgradePlanModalProps) {
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!open) return;

@@ -38,8 +38,12 @@ function SharedChatBody({ shareId }: { shareId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setError(null);
+    const raf = requestAnimationFrame(() => {
+      if (!cancelled) {
+        setIsLoading(true);
+        setError(null);
+      }
+    });
     fetchSharedChat(shareId)
       .then((data) => {
         if (!cancelled) setChat(data);
@@ -55,6 +59,7 @@ function SharedChatBody({ shareId }: { shareId: string }) {
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
   }, [shareId]);
 

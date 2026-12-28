@@ -115,11 +115,14 @@ export default function SidebarSearchPanel({
   const [memoryEnabled, setMemoryEnabled] = useState(false);
   const [loadingExtras, setLoadingExtras] = useState(false);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) setQuery('');
+  }
+
   useEffect(() => {
-    if (!open) {
-      setQuery('');
-      return;
-    }
+    if (!open) return;
     const t = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 50);
@@ -141,7 +144,9 @@ export default function SidebarSearchPanel({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLoadingExtras(true);
+    const raf = requestAnimationFrame(() => {
+      if (!cancelled) setLoadingExtras(true);
+    });
 
     (async () => {
       try {
@@ -178,6 +183,7 @@ export default function SidebarSearchPanel({
 
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
   }, [open, projects]);
 

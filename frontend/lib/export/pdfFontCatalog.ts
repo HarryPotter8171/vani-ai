@@ -503,7 +503,7 @@ export function detectRequiredFontKeys(text: string): Set<PdfFontKey> {
   let hasKana = false;
   let hasHangul = false;
   let hasHan = false;
-  let preferTc = TRADITIONAL_MARKERS.test(input);
+  const preferTc = TRADITIONAL_MARKERS.test(input);
 
   for (const ch of input) {
     const cp = ch.codePointAt(0);

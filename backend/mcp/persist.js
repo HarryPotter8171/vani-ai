@@ -72,7 +72,7 @@ export async function saveServer(config) {
     doc = await McpServer.findOneAndUpdate(
       { _id: config.id, user: config.userId },
       { $set: payload },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
     if (!doc) {
       doc = await McpServer.create({ _id: config.id, ...payload });
@@ -114,7 +114,7 @@ export function createMongoPermissionStore() {
             deniedTools: record.deniedTools || [],
           },
         },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
+        { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
       );
       return {
         userId: String(doc.user),

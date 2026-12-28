@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, X, Save, Sparkles, Palette, Bot, Brain, User, Info, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, X, Save, Sparkles, Palette, Bot, Brain, User, Info, Moon, Sun, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SPRING } from '@/lib/motion';
 
@@ -27,7 +27,7 @@ export interface MobileSettingsScreenProps {
   onSave?: () => void;
 }
 
-const SECTIONS: { id: MobileSettingsSection; label: string; icon: any }[] = [
+const SECTIONS: { id: MobileSettingsSection; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'General', icon: Sparkles },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'ai', label: 'AI', icon: Bot },

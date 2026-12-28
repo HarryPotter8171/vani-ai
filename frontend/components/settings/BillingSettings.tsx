@@ -488,14 +488,17 @@ export default function BillingSettings({
     onError: (message) => showToast(message, 'error'),
   });
 
-  useEffect(() => {
+  const [prevOpenKey, setPrevOpenKey] = useState(`${open}:${initialSection}`);
+  const openKey = `${open}:${initialSection}`;
+  if (openKey !== prevOpenKey) {
+    setPrevOpenKey(openKey);
     if (open) {
       const allowed =
         NAV.some((n) => n.id === initialSection) || initialSection === 'billing';
       setSection(allowed ? initialSection : 'general');
       setVoiceId(readStoredVoice());
     }
-  }, [open, initialSection]);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -509,7 +512,9 @@ export default function BillingSettings({
   useEffect(() => {
     if (!open || section !== 'ai') return;
     let cancelled = false;
-    setModelsLoading(true);
+    const raf = requestAnimationFrame(() => {
+      if (!cancelled) setModelsLoading(true);
+    });
     void fetchModelsCatalog()
       .then((catalog) => {
         if (!cancelled) setModels(catalog.models.filter((m) => m.enabled));
@@ -522,6 +527,7 @@ export default function BillingSettings({
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
   }, [open, section]);
 

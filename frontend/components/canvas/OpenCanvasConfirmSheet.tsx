@@ -27,7 +27,10 @@ export default function OpenCanvasConfirmSheet({
 }: OpenCanvasConfirmSheetProps) {
   const [portalReady, setPortalReady] = useState(false);
 
-  useEffect(() => setPortalReady(true), []);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setPortalReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!open) return;

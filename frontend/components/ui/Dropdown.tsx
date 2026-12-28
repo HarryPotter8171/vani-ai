@@ -48,9 +48,11 @@ export function Dropdown({
 
   const actionable = items.filter((i) => !i.separator && !i.disabled);
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (!open) setActiveIndex(-1);
-  }, [open]);
+  }
 
   const selectItem = useCallback((item: DropdownItem) => {
     if (item.disabled || item.separator) return;

@@ -223,13 +223,18 @@ export default function MemoryManager({ open, onClose, chatId = null }: MemoryMa
     setProfileOverride({ ...profileDraft, ...patch });
   };
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (!open) {
       setProfileOverride(null);
       setEditingId(null);
       setCreating(false);
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -240,11 +245,18 @@ export default function MemoryManager({ open, onClose, chatId = null }: MemoryMa
   const pinnedIds = prefs.prefs.pinnedIds;
   const temporaryMap = prefs.prefs.temporary;
 
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => setNowMs(Date.now()));
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+
   const isServerTemporary = (m: MemoryItem) => {
     if (m.scope !== 'temporary') return false;
     if (!m.expiresAt) return true;
     const t = Date.parse(m.expiresAt);
-    return !Number.isNaN(t) && t > Date.now();
+    return !Number.isNaN(t) && t > nowMs;
   };
 
   const isItemPinned = (m: MemoryItem) =>
@@ -253,7 +265,7 @@ export default function MemoryManager({ open, onClose, chatId = null }: MemoryMa
   const isItemTemporary = (m: MemoryItem) => {
     const exp = temporaryMap[m.id];
     const localTemp =
-      !!exp && !Number.isNaN(Date.parse(exp)) && Date.parse(exp) > Date.now();
+      !!exp && !Number.isNaN(Date.parse(exp)) && Date.parse(exp) > nowMs;
     return isServerTemporary(m) || localTemp;
   };
 

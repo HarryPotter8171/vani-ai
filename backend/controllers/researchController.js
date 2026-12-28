@@ -67,7 +67,7 @@ async function persistSession(session, userId) {
           startedAt: snapshot.startedAt ? new Date(snapshot.startedAt) : null,
           finishedAt: snapshot.finishedAt ? new Date(snapshot.finishedAt) : null,
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       );
     } catch (err) {
       console.error("[research] persist failed:", err.message);

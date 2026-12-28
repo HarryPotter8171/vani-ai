@@ -29,8 +29,8 @@ export default function AnimatedCounter({
 
   useEffect(() => {
     if (reduceMotion) {
-      setDisplay(value);
-      return;
+      const id = requestAnimationFrame(() => setDisplay(value));
+      return () => cancelAnimationFrame(id);
     }
     let frame = 0;
     const start = performance.now();

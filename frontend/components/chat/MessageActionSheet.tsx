@@ -60,8 +60,16 @@ export default function MessageActionSheet({
   const [mounted, setMounted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState<Feedback>(null);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) setCopied(false);
+  }
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -76,12 +84,6 @@ export default function MessageActionSheet({
       document.body.style.overflow = prev;
     };
   }, [open, onClose]);
-
-  useEffect(() => {
-    if (!open) {
-      setCopied(false);
-    }
-  }, [open]);
 
   const handleCopy = useCallback(async () => {
     const text = content.trim();

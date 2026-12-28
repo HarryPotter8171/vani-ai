@@ -27,6 +27,7 @@ interface ToastItem {
   message: string;
   variant: ToastVariant;
   action?: ToastAction;
+  duration: number;
 }
 
 interface ToastContextValue {
@@ -157,14 +158,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       }
 
       const id = makeToastId();
+      const duration = options?.duration ?? AUTO_DISMISS_MS;
       setToasts((prev) => {
         if (prev.some((t) => t.message === trimmed && t.variant === variant)) {
           return prev;
         }
-        const next = [...prev, { id, message: trimmed, variant, action: options?.action }];
+        const next = [
+          ...prev,
+          { id, message: trimmed, variant, action: options?.action, duration },
+        ];
         return next.slice(-MAX_TOASTS);
       });
-      scheduleDismiss(id, options?.duration ?? AUTO_DISMISS_MS);
+      scheduleDismiss(id, duration);
     },
     [scheduleDismiss]
   );
@@ -211,7 +216,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         <AnimatePresence mode="popLayout">
           {toasts.map((toast) => {
             const { icon: Icon, iconClass, barClass } = VARIANT_META[toast.variant];
-            const duration = durationsRef.current.get(toast.id) ?? AUTO_DISMISS_MS;
+            const duration = toast.duration;
             return (
               <motion.div
                 key={toast.id}

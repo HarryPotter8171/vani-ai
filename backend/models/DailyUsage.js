@@ -20,7 +20,7 @@ const DailyMetricsSchema = new mongoose.Schema(
     latency_sum_ms: { type: Number, default: 0, min: 0 },
     latency_count: { type: Number, default: 0, min: 0 },
   },
-  { _id: false }
+  { _id: false, suppressReservedKeysWarning: true }
 );
 
 const DailyUsageSchema = new mongoose.Schema(

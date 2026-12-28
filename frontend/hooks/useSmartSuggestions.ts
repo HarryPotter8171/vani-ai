@@ -34,7 +34,9 @@ export function useSmartSuggestions({
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    setLoadingMemories(true);
+    const raf = requestAnimationFrame(() => {
+      if (!cancelled) setLoadingMemories(true);
+    });
     void fetchMemories({ limit: 24, sort: 'importance' })
       .then((result) => {
         if (!cancelled) setMemories(result.memories || []);
@@ -47,6 +49,7 @@ export function useSmartSuggestions({
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
   }, [enabled]);
 

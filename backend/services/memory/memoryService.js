@@ -181,7 +181,7 @@ export async function updateMemorySettings(userId, patch = {}) {
   }
   if (!Object.keys(update).length) throw new Error("No valid settings to update");
 
-  await User.findByIdAndUpdate(userId, { $set: update }, { new: true });
+  await User.findByIdAndUpdate(userId, { $set: update }, { returnDocument: "after" });
   cacheInvalidateUser(userId);
 
   // Mirror structured profile/preferences into searchable memory rows (best-effort).
@@ -288,7 +288,7 @@ export async function createMemory(userId, input = {}) {
         ...(sourceChatId ? { sourceChatId } : {}),
         ...(metadata ? { metadata } : {}),
       },
-      { new: true }
+      { returnDocument: "after" }
     );
     cacheInvalidateUser(userId);
     return { memory: toPublic(doc), deduplicated: true };

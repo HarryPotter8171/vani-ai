@@ -127,7 +127,7 @@ export class SubscriptionService {
                 existing.status === "canceled" ? "canceled" : "active",
             },
           },
-          { new: true }
+          { returnDocument: "after" }
         ).lean();
         return serialize((updated || existing) as Record<string, unknown>);
       }
@@ -204,7 +204,7 @@ export class SubscriptionService {
             : {}),
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!updated) {
       throw new Error("Unable to update subscription");
@@ -234,7 +234,7 @@ export class SubscriptionService {
           canceledAt: new Date(),
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     return serialize((updated || {}) as Record<string, unknown>);
   }
@@ -268,7 +268,7 @@ export class SubscriptionService {
           status: "active",
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     return serialize((updated || sub) as Record<string, unknown>);
   }
@@ -316,7 +316,7 @@ export class SubscriptionService {
           externalSubscriptionId: isCanceled ? null : stripeSub.id,
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
 
     // After full cancel, restore a clean free active subscription for product access.
@@ -338,7 +338,7 @@ export class SubscriptionService {
             externalCustomerId: customerId || updated?.externalCustomerId || null,
           },
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       return serialize((free || updated || {}) as Record<string, unknown>);
     }
@@ -399,7 +399,7 @@ export class SubscriptionService {
           externalSubscriptionId: isCanceled ? null : rzpSub.id,
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
 
     if (isCanceled) {
@@ -421,7 +421,7 @@ export class SubscriptionService {
               customerId || updated?.externalCustomerId || null,
           },
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       return serialize((free || updated || {}) as Record<string, unknown>);
     }

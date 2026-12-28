@@ -44,7 +44,10 @@ export function useSidebarWidth() {
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   useEffect(() => {
-    setWidth(readStoredWidth());
+    const id = requestAnimationFrame(() => {
+      setWidth(readStoredWidth());
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const commitWidth = useCallback((next: number) => {

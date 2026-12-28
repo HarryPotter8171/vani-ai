@@ -28,12 +28,14 @@ export function useVisualViewport(): VisualViewportState {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) {
-      setState({
-        keyboardInset: 0,
-        height: window.innerHeight,
-        offsetTop: 0,
+      const id = requestAnimationFrame(() => {
+        setState({
+          keyboardInset: 0,
+          height: window.innerHeight,
+          offsetTop: 0,
+        });
       });
-      return;
+      return () => cancelAnimationFrame(id);
     }
 
     let raf = 0;

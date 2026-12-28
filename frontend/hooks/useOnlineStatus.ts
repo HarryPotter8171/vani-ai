@@ -36,26 +36,24 @@ export function useWasOffline(): { online: boolean; justReconnected: boolean } {
 
   useEffect(() => {
     if (!online) {
-      setJustReconnected(false);
-      return;
-    }
-    // Only flash "back online" if we previously saw offline in this session.
-    const prev = sessionStorage.getItem('vani.wasOffline');
-    if (prev === '1') {
-      setJustReconnected(true);
-      sessionStorage.removeItem('vani.wasOffline');
-      const t = setTimeout(() => setJustReconnected(false), 2500);
-      return () => clearTimeout(t);
-    }
-  }, [online]);
-
-  useEffect(() => {
-    if (!online) {
       try {
         sessionStorage.setItem('vani.wasOffline', '1');
       } catch {
         /* ignore */
       }
+      const id = requestAnimationFrame(() => setJustReconnected(false));
+      return () => cancelAnimationFrame(id);
+    }
+    // Only flash "back online" if we previously saw offline in this session.
+    const prev = sessionStorage.getItem('vani.wasOffline');
+    if (prev === '1') {
+      sessionStorage.removeItem('vani.wasOffline');
+      const show = requestAnimationFrame(() => setJustReconnected(true));
+      const hide = setTimeout(() => setJustReconnected(false), 2500);
+      return () => {
+        cancelAnimationFrame(show);
+        clearTimeout(hide);
+      };
     }
   }, [online]);
 

@@ -230,12 +230,16 @@ export function useProjectFiles(projectId: string | null) {
 
   useEffect(() => {
     if (!projectId) {
-      setFiles([]);
-      return;
+      const id = requestAnimationFrame(() => setFiles([]));
+      return () => cancelAnimationFrame(id);
     }
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    const raf = requestAnimationFrame(() => {
+      if (!cancelled) {
+        setLoading(true);
+        setError(null);
+      }
+    });
     void import('@/lib/apiClient')
       .then(({ apiFetch }) =>
         apiFetch(`/projects/${projectId}/files`).then(async (res) => {
@@ -262,6 +266,7 @@ export function useProjectFiles(projectId: string | null) {
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
   }, [projectId, token]);
 

@@ -35,7 +35,7 @@ export async function upsertProjectMemory(projectId, userId, { category, key, va
       category: normalizedCategory,
       value: normalizedValue,
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
 
   await syncMemoryCount(projectId);
@@ -58,7 +58,7 @@ export async function updateProjectMemory(projectId, memoryId, patch = {}) {
   const doc = await ProjectMemory.findOneAndUpdate(
     { _id: memoryId, project: projectId },
     update,
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!doc) throw new Error("Memory not found");
   return doc;

@@ -415,6 +415,12 @@ export default function ChatPage() {
     onGateDenial: handleGateDenial,
   });
 
+  const stickToBottomRef = useRef(true);
+  const chatIdRef = useRef(chatId);
+  useEffect(() => {
+    chatIdRef.current = chatId;
+  }, [chatId]);
+
   const selectedAgentInfo =
     agentTypes.find((a) => a.id === selectedAgent) || null;
 
@@ -609,6 +615,7 @@ export default function ChatPage() {
 
   const chatInputRef = useRef<ChatInputHandle>(null);
   const [dropOverlayOpen, setDropOverlayOpen] = useState(false);
+  const [pendingDropCount, setPendingDropCount] = useState(0);
   const pendingDropFilesRef = useRef<FileList | null>(null);
   const pageDragDepthRef = useRef(0);
 
@@ -638,14 +645,13 @@ export default function ChatPage() {
 
   // Navigating to another workspace surface collapses Live UI to the floating orb
   // without ending the call — mic / TTS keep running.
-  const prevWorkspaceTabRef = useRef(workspaceTab);
-  useEffect(() => {
-    if (prevWorkspaceTabRef.current === workspaceTab) return;
-    prevWorkspaceTabRef.current = workspaceTab;
+  const [prevWorkspaceTab, setPrevWorkspaceTab] = useState(workspaceTab);
+  if (prevWorkspaceTab !== workspaceTab) {
+    setPrevWorkspaceTab(workspaceTab);
     if (voiceLive) {
       setVoiceMinimizeSignal((n) => n + 1);
     }
-  }, [workspaceTab, voiceLive]);
+  }
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLElement>(null);
@@ -666,8 +672,6 @@ export default function ChatPage() {
         (!isDesktop
           ? 48 + Math.max(mobileKeyboardInset, 0)
           : 160 + mobileKeyboardInset);
-
-  const stickToBottomRef = useRef(true);
   const {
     activeMessageId: ttsMessageId,
     ttsState,
@@ -1081,11 +1085,6 @@ export default function ChatPage() {
     },
     [recentChats, updateChatPinned, setChatPinned, showToast]
   );
-
-  const chatIdRef = useRef(chatId);
-  useEffect(() => {
-    chatIdRef.current = chatId;
-  }, [chatId]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -1516,6 +1515,7 @@ export default function ChatPage() {
 
   const handleFilesDropped = useCallback((files: FileList) => {
     pendingDropFilesRef.current = files;
+    setPendingDropCount(files.length);
     setDropOverlayOpen(true);
   }, []);
 
@@ -1523,6 +1523,7 @@ export default function ChatPage() {
     async (action: DropActionId) => {
       const files = pendingDropFilesRef.current;
       setDropOverlayOpen(false);
+      setPendingDropCount(0);
       pendingDropFilesRef.current = null;
       if (!files?.length) return;
 
@@ -1635,8 +1636,8 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (isDevAuthClientEnabled()) {
-      setShowAnalyticsNav(true);
-      return;
+      const id = requestAnimationFrame(() => setShowAnalyticsNav(true));
+      return () => cancelAnimationFrame(id);
     }
     let cancelled = false;
     fetchAnalyticsIdentity()
@@ -2518,10 +2519,11 @@ export default function ChatPage() {
         <DropActionsOverlay
           open={dropOverlayOpen}
           hasProject={!!activeProjectId}
-          fileCount={pendingDropFilesRef.current?.length || 0}
+          fileCount={pendingDropCount}
           onAction={(action) => void handleDropAction(action)}
           onCancel={() => {
             setDropOverlayOpen(false);
+            setPendingDropCount(0);
             pendingDropFilesRef.current = null;
           }}
         />

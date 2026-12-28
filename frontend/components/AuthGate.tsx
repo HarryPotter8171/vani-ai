@@ -151,19 +151,23 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (sessionStatus !== 'loading') {
-      setBootDone(true);
+      const id = requestAnimationFrame(() => setBootDone(true));
+      return () => cancelAnimationFrame(id);
     }
   }, [sessionStatus]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let flagId = 0;
     try {
       if (sessionStorage.getItem('vani.signingOut') === '1') {
         sessionStorage.removeItem('vani.signingOut');
         clearClientAuthState();
-        setSigningOutFlag(true);
-        setAuthReady(false);
-        setAuthStatus('unauthenticated');
+        flagId = requestAnimationFrame(() => {
+          setSigningOutFlag(true);
+          setAuthReady(false);
+          setAuthStatus('unauthenticated');
+        });
       }
     } catch {
       /* ignore */
@@ -175,7 +179,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       setAuthStatus('unauthenticated');
     };
     window.addEventListener('vani:signing-out', onSigningOut);
-    return () => window.removeEventListener('vani:signing-out', onSigningOut);
+    return () => {
+      cancelAnimationFrame(flagId);
+      window.removeEventListener('vani:signing-out', onSigningOut);
+    };
   }, []);
 
   useEffect(() => {
@@ -187,10 +194,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }
     clearTokenCache();
     prevEmailRef.current = null;
-    setSigningOutFlag(false);
-    setAuthReady(false);
-    setAuthStatus('unauthenticated');
-    setError(null);
+    const id = requestAnimationFrame(() => {
+      setSigningOutFlag(false);
+      setAuthReady(false);
+      setAuthStatus('unauthenticated');
+      setError(null);
+    });
+    return () => cancelAnimationFrame(id);
   }, [sessionStatus]);
 
   useEffect(() => {
@@ -199,9 +209,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     prevEmailRef.current = sessionEmail;
     if (prev && prev !== sessionEmail) {
       clearTokenCache();
-      setAuthReady(false);
-      setAuthStatus('loading');
-      setRetryToken((n) => n + 1);
+      const id = requestAnimationFrame(() => {
+        setAuthReady(false);
+        setAuthStatus('loading');
+        setRetryToken((n) => n + 1);
+      });
+      return () => cancelAnimationFrame(id);
     }
   }, [sessionStatus, sessionEmail]);
 
@@ -209,15 +222,17 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isPublicShare || signingOut) return;
     if (sessionStatus === 'loading') {
-      setAuthStatus('loading');
-      return;
+      const id = requestAnimationFrame(() => setAuthStatus('loading'));
+      return () => cancelAnimationFrame(id);
     }
     if (sessionStatus === 'unauthenticated') {
       clearTokenCache();
-      setAuthReady(false);
-      setAuthStatus('unauthenticated');
-      setBackendDown(false);
-      return;
+      const id = requestAnimationFrame(() => {
+        setAuthReady(false);
+        setAuthStatus('unauthenticated');
+        setBackendDown(false);
+      });
+      return () => cancelAnimationFrame(id);
     }
     if (sessionStatus !== 'authenticated') return;
 

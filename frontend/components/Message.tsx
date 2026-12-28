@@ -255,13 +255,13 @@ function MessageComponent({
 
   const openAttachment = useCallback((attachment: MessageAttachment) => {
     setLightboxAttachment(toLightboxAttachment(attachment));
-  }, []);
+  }, [setLightboxAttachment]);
 
   const { segments, artifacts } = useMemo(
     () =>
       isUser || isFailed
         ? { segments: [], artifacts: [] }
-        : extractArtifacts(renderContent, id, !!isStreaming),
+        : extractArtifacts(renderContent, id, Boolean(isStreaming)),
     [isUser, isFailed, renderContent, id, isStreaming]
   );
 
@@ -287,8 +287,11 @@ function MessageComponent({
 
   useEffect(() => {
     if (!forceEditing || !isUser) return;
-    startEdit();
-    onForceEditingConsumed?.();
+    const id = requestAnimationFrame(() => {
+      startEdit();
+      onForceEditingConsumed?.();
+    });
+    return () => cancelAnimationFrame(id);
   }, [forceEditing, isUser, startEdit, onForceEditingConsumed]);
 
   const handleEditPromptAction = useCallback(() => {
@@ -301,7 +304,8 @@ function MessageComponent({
 
   const commitEdit = useCallback(() => {
     const trimmed = draft.trim();
-    if (!trimmed || trimmed === content.trim()) {
+    const original = content.trim();
+    if (!trimmed || trimmed === original) {
       setEditing(false);
       return;
     }
@@ -312,7 +316,7 @@ function MessageComponent({
   const openActionSheet = useCallback(() => {
     if (!canLongPress) return;
     setActionSheetOpen(true);
-  }, [canLongPress]);
+  }, [canLongPress, setActionSheetOpen]);
 
   const longPress = useLongPress({
     disabled: !canLongPress || editing,

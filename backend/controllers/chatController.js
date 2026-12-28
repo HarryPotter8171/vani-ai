@@ -185,7 +185,7 @@ export const renameChat = async (req, res) => {
     const updated = await Chat.findOneAndUpdate(
       { _id: req.params.id, user: req.user._id },
       { title },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!updated) return res.status(404).json({ error: "Chat not found" });
     res.json(updated);
@@ -238,7 +238,7 @@ export const updateChatTitle = async (req, res) => {
     const updated = await Chat.findOneAndUpdate(
       { _id: req.params.id, user: req.user._id },
       { title: String(title).trim() },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).select("_id title updatedAt");
 
     if (!updated) return res.status(404).json({ error: "Chat not found" });
@@ -256,7 +256,7 @@ async function setChatPinned(id, userId, pinned) {
   return Chat.findOneAndUpdate(
     { _id: id, user: userId },
     { pinned: !!pinned },
-    { new: true }
+    { returnDocument: "after" }
   ).select("_id title pinned updatedAt");
 }
 
@@ -352,7 +352,7 @@ export const unshareChat = async (req, res) => {
     const updated = await Chat.findOneAndUpdate(
       { _id: req.params.id, user: req.user._id },
       { isShared: false },
-      { new: true }
+      { returnDocument: "after" }
     ).select("_id isShared");
     if (!updated) return res.status(404).json({ error: "Chat not found" });
     res.json({ isShared: false });
@@ -836,7 +836,7 @@ export const createOrUpdateChat = async (req, res) => {
       user = await User.findByIdAndUpdate(
         user._id,
         { "profile.preferredName": tagFilter.name },
-        { new: true }
+        { returnDocument: "after" }
       );
     }
 
@@ -901,7 +901,7 @@ export const createOrUpdateChat = async (req, res) => {
             ...(project ? { project: project._id } : {}),
             ...(stickyModel ? { model: stickyModel } : {}),
           },
-          { new: true }
+          { returnDocument: "after" }
         );
         if (!chat) {
           send({ error: "Chat not found" });

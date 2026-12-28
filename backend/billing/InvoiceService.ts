@@ -260,7 +260,7 @@ export class InvoiceService {
     const doc = await Invoice.findOneAndUpdate(
       { externalInvoiceId: inv.id },
       { $set: payload },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     ).lean();
 
     return serialize(doc as Record<string, unknown>);
@@ -335,7 +335,7 @@ export class InvoiceService {
     const doc = await Invoice.findOneAndUpdate(
       { externalInvoiceId: rzpInvoice.id },
       { $set: payload },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     ).lean();
 
     return serialize(doc as Record<string, unknown>);
@@ -409,7 +409,7 @@ export class InvoiceService {
     const doc = await Invoice.findOneAndUpdate(
       { externalInvoiceId: externalId },
       { $set: payload },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     ).lean();
 
     return serialize(doc as Record<string, unknown>);

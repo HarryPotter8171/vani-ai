@@ -47,22 +47,24 @@ export function useWorkspace({
   const [contextSurface, setContextSurface] = useState<ContextSurface>('conversation');
   const [dockExpanded, setDockExpanded] = useState(false);
 
-  // Sync highlight when canvas opens from elsewhere
-  useEffect(() => {
+  // Sync highlight when canvas opens or deep research activates (React render-time adjustment)
+  const [prevCanvasOpen, setPrevCanvasOpen] = useState(isCanvasOpen);
+  if (isCanvasOpen !== prevCanvasOpen) {
+    setPrevCanvasOpen(isCanvasOpen);
     if (isCanvasOpen && activeTab === 'chat') {
-      // Don't force-switch tab — user may want chat+canvas together.
-      // Only update context surface if currently on conversation.
-      setContextSurface((prev) => (prev === 'conversation' ? 'canvas' : prev));
+      if (contextSurface === 'conversation') setContextSurface('canvas');
       setContextOpen(true);
     }
-  }, [isCanvasOpen, activeTab]);
+  }
 
-  useEffect(() => {
+  const [prevResearchEnabled, setPrevResearchEnabled] = useState(deepResearchEnabled);
+  if (deepResearchEnabled !== prevResearchEnabled) {
+    setPrevResearchEnabled(deepResearchEnabled);
     if (deepResearchEnabled && contextSurface === 'conversation') {
       setContextSurface('research');
       setContextOpen(true);
     }
-  }, [deepResearchEnabled, contextSurface]);
+  }
 
   const selectTab = useCallback((tab: WorkspaceTab) => {
     setActiveTab(tab);

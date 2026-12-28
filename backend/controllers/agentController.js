@@ -319,7 +319,7 @@ export const runAgent = async (req, res) => {
             lastMessage: aiReply,
             ...(projectId ? { project: projectId } : {}),
           },
-          { new: true }
+          { returnDocument: "after" }
         );
         if (!chat) {
           send({ type: "error", error: "Chat not found" });

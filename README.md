@@ -141,7 +141,7 @@ Implemented as wired code paths (see [CURRENT_STATUS.md](./CURRENT_STATUS.md) fo
 - Analytics (user + platform-admin paths), chat share, client export
 - Health endpoints, security headers, rate limiting, Docker, CI
 
-**Not fully productized:** Teams workspaces and org Admin console remain stubs (routes/gates exist; persistence/UI incomplete). Do not describe them as shipped.
+**Partial / backend-only:** Teams workspaces and Org Admin have durable backend persistence (`teamService.js`, `orgAdminService.js`, `/api/teams`, `/api/admin`, gated to Business+), but frontend UI panels for managing Teams and Org Admin are not yet built (only platform analytics admin under `/analytics/admin/*` is wired in the UI).
 
 ---
 

@@ -112,11 +112,13 @@ function VirtualizedMessageListInner({
 
   // Stale height maps from a previous thread cause padTop/padBottom drift and
   // scroll jumps when switching conversations or regenerating.
-  useEffect(() => {
+  const [prevThreadKey, setPrevThreadKey] = useState(threadKey);
+  if (threadKey !== prevThreadKey) {
+    setPrevThreadKey(threadKey);
     setHeights(new Map());
     setWindowRange({ start: 0, end: rows.length });
     setForceEditUserId(null);
-  }, [threadKey]); // eslint-disable-line react-hooks/exhaustive-deps -- only on thread change
+  }
 
   const lastAssistantId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {

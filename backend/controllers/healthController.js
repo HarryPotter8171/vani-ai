@@ -147,12 +147,12 @@ export async function getReady(req, res) {
 
 /** GET /version — build/release identity for deploy verification & rollback. */
 export function getVersion(_req, res) {
+  const isProd = process.env.NODE_ENV === "production";
   res.status(200).json({
     name: "vani-backend",
     version: getPackageVersion(),
     release: process.env.SENTRY_RELEASE || null,
-    node: process.version,
-    env: process.env.NODE_ENV || "development",
+    ...(isProd ? {} : { node: process.version, env: process.env.NODE_ENV || "development" }),
     timestamp: new Date().toISOString(),
   });
 }

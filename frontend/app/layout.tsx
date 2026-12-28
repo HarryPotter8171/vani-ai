@@ -44,14 +44,10 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <meta
-          name="viewport"
-          content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
-        />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body
-        className={`${inter.variable} box-border flex h-dvh flex-col overflow-hidden font-sans antialiased pt-12 pb-8 md:pt-0 md:pb-0`}
+        className={`${inter.variable} box-border flex h-dvh flex-col overflow-hidden font-sans antialiased pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] md:pt-0 md:pb-0`}
       >
         <a
           href="#main-content"

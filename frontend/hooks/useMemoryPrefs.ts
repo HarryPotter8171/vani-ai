@@ -20,7 +20,10 @@ export function useMemoryPrefs() {
   );
 
   useEffect(() => {
-    setPrefs(pruneExpiredTemporary());
+    const id = requestAnimationFrame(() => {
+      setPrefs(pruneExpiredTemporary());
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const refresh = useCallback(() => {

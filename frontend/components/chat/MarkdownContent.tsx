@@ -220,7 +220,8 @@ function MarkdownImage({
   const [imgError, setImgError] = useState(!safeSrc);
 
   useEffect(() => {
-    setImgError(!safeSrc);
+    const id = requestAnimationFrame(() => setImgError(!safeSrc));
+    return () => cancelAnimationFrame(id);
   }, [safeSrc]);
 
   // Missing, empty, or invalid src — never mount <img> (avoids broken icon + alt text).
@@ -278,36 +279,35 @@ const ParagraphHighlightContext = createContext<number>(-1);
 
 function MarkdownParagraph({ children }: { children?: React.ReactNode }) {
   const highlightIndex = useContext(ParagraphHighlightContext);
+  const paraRef = useRef<HTMLParagraphElement>(null);
+  const [index, setIndex] = useState(-1);
+
+  useEffect(() => {
+    const el = paraRef.current;
+    if (!el) return;
+    const root = el.closest('.prose-vani');
+    if (!root) return;
+    const all = Array.from(root.querySelectorAll('p[data-tts-para]'));
+    const nextIdx = all.indexOf(el);
+    if (nextIdx >= 0) {
+      el.setAttribute('data-tts-para', String(nextIdx));
+      setIndex(nextIdx);
+    }
+  });
+
+  const highlighted = highlightIndex >= 0 && index === highlightIndex;
   return (
-    <ParagraphIndexAssign>
-      {(index) => {
-        const highlighted = highlightIndex >= 0 && index === highlightIndex;
-        return (
-          <p
-            data-tts-para={index}
-            className={cn(
-              'mb-4 last:mb-0 text-chat leading-[1.7] tracking-[-0.015em]',
-              highlighted && 'tts-paragraph-active rounded-md -mx-1 px-1'
-            )}
-          >
-            {children}
-          </p>
-        );
-      }}
-    </ParagraphIndexAssign>
+    <p
+      ref={paraRef}
+      data-tts-para={index >= 0 ? index : ''}
+      className={cn(
+        'mb-4 last:mb-0 text-chat leading-[1.7] tracking-[-0.015em]',
+        highlighted && 'tts-paragraph-active rounded-md -mx-1 px-1'
+      )}
+    >
+      {children}
+    </p>
   );
-}
-
-const ParaCounterContext = createContext<{ current: number }>({ current: 0 });
-
-function ParagraphIndexAssign({
-  children,
-}: {
-  children: (index: number) => React.ReactNode;
-}) {
-  const counter = useContext(ParaCounterContext);
-  const index = counter.current++;
-  return <>{children(index)}</>;
 }
 
 export const markdownComponents = {
@@ -400,7 +400,6 @@ function MarkdownContentInner({
     () => !lazy || typeof IntersectionObserver === 'undefined'
   );
   const components = useMemo(() => markdownComponents, []);
-  const counter = useMemo(() => ({ current: 0 }), [content, highlightParagraph]);
   const sanitizedContent = useMemo(
     () => stripHallucinatedImageMarkdown(content),
     [content]
@@ -418,8 +417,8 @@ function MarkdownContentInner({
     const el = rootRef.current;
     if (!el) return;
     if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
+      const id = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(id);
     }
     const io = new IntersectionObserver(
       (entries) => {
@@ -436,12 +435,15 @@ function MarkdownContentInner({
 
   useEffect(() => {
     if (!visible || !needsMath) {
-      if (!needsMath) setMathPlugins(null);
+      if (!needsMath) {
+        const id = requestAnimationFrame(() => setMathPlugins(null));
+        return () => cancelAnimationFrame(id);
+      }
       return;
     }
     if (mathPluginsCache) {
-      setMathPlugins(mathPluginsCache);
-      return;
+      const id = requestAnimationFrame(() => setMathPlugins(mathPluginsCache));
+      return () => cancelAnimationFrame(id);
     }
     let cancelled = false;
     void loadMathPlugins().then((plugins) => {
@@ -457,7 +459,6 @@ function MarkdownContentInner({
 
   return (
     <ParagraphHighlightContext.Provider value={highlightParagraph}>
-      <ParaCounterContext.Provider value={counter}>
         <div
           ref={rootRef}
           className={cn(
@@ -482,7 +483,6 @@ function MarkdownContentInner({
             </p>
           )}
         </div>
-      </ParaCounterContext.Provider>
     </ParagraphHighlightContext.Provider>
   );
 }

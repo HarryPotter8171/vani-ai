@@ -75,7 +75,7 @@ export class StripeService {
           ),
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     const sub = await Subscription.findOne({ user: opts.userId });

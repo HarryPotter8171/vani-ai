@@ -218,7 +218,7 @@ export class PlanService {
           },
           $setOnInsert: { planId: def.planId },
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       );
     }
     this.seeded = true;

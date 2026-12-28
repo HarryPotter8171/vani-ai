@@ -48,7 +48,8 @@ export default function TasksWorkspace({
   const [draft, setDraft] = useState('');
 
   useEffect(() => {
-    setTasks(loadTasks());
+    const id = requestAnimationFrame(() => setTasks(loadTasks()));
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const persist = useCallback((next: WorkspaceTask[]) => {

@@ -8,7 +8,10 @@ import FilesWorkspace from '@/components/workspace/FilesWorkspace';
 import AutomationWorkspace from '@/components/workspace/AutomationWorkspace';
 import { PageTransition } from '@/components/ui/PageTransition';
 import { AnimatePresence } from 'framer-motion';
-import type { Message as ChatMessage, MessageFeedback, ChatSummary, Project, MessageAttachment, StreamPhase } from '@/lib/types';
+import type { Message as ChatMessage, MessageFeedback, ChatSummary, Project, ProjectFile, StreamPhase } from '@/lib/types';
+import type { BrowserRun, StartBrowserRunInput } from '@/lib/browser';
+import type { ResearchState } from '@/lib/research';
+import type { FilesWorkspaceProps } from '@/components/workspace/FilesWorkspace';
 import type { Artifact } from '@/lib/artifacts';
 import type { TtsState } from '@/components/chat/MessageActions';
 import type { WorkspaceTab } from '@/lib/workspace/types';
@@ -60,7 +63,7 @@ export interface SharedChatLayoutProps {
   recentChats?: ChatSummary[];
   recentProjects?: Project[];
   activeProject?: Project | null;
-  knowledgeFiles?: any[];
+  knowledgeFiles?: string[];
   onSelectChat?: (chatId: string) => void;
   onSelectProject?: (projectId: string | null) => void;
   onOpenCanvas?: () => void;
@@ -73,20 +76,20 @@ export interface SharedChatLayoutProps {
   workspaceTab?: WorkspaceTab;
   activeProjectId?: string | null;
   mainFiles?: {
-    files: any[];
+    files: ProjectFile[];
     loading: boolean;
     refresh: () => void;
   };
-  onUploadKnowledge?: (file: any) => Promise<void>;
+  onUploadKnowledge?: FilesWorkspaceProps['onUpload'];
   onDeleteProjectFile?: (fileId: string) => void;
   onSummarize?: (name: string) => void;
   onResearch?: (name: string) => void;
   
   // Automation state
-  browserRun?: any;
+  browserRun?: BrowserRun | null;
   isBrowserStarting?: boolean;
   browserError?: string | null;
-  handleStartBrowserAutomation?: (input: any) => Promise<any>;
+  handleStartBrowserAutomation?: (input: StartBrowserRunInput) => Promise<unknown>;
   openBrowserPanel?: () => void;
   
   // Chat chrome
@@ -109,7 +112,7 @@ export interface SharedChatLayoutProps {
   
   // Research state
   showResearchChrome?: boolean;
-  researchState?: any;
+  researchState?: ResearchState;
   isResearchRunning?: boolean;
   researchPanelOpen?: boolean;
   setResearchPanelOpen?: (open: boolean) => void;
@@ -224,7 +227,7 @@ function SharedChatLayout({
       {workspaceTab === 'automation' && handleStartBrowserAutomation && (
         <PageTransition viewKey="automation">
           <AutomationWorkspace
-            run={browserRun}
+            run={browserRun ?? null}
             isStarting={isBrowserStarting}
             error={browserError}
             onStart={handleStartBrowserAutomation}

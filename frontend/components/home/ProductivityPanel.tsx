@@ -55,12 +55,15 @@ export default function ProductivityPanel({
   const [tipIndex, setTipIndex] = useState(0);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(NOTES_KEY);
-      if (saved) setNote(saved);
-    } catch {
-      /* ignore */
-    }
+    const id = requestAnimationFrame(() => {
+      try {
+        const saved = localStorage.getItem(NOTES_KEY);
+        if (saved) setNote(saved);
+      } catch {
+        /* ignore */
+      }
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   useEffect(() => {
