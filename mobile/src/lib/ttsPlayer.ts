@@ -50,7 +50,8 @@ export async function playAudioBytes(
   bytes: Uint8Array,
   extension: string,
   ownerId: string,
-  onFinished?: () => void
+  onFinished?: () => void,
+  playbackRate = 1
 ): Promise<void> {
   stopActiveAudio();
 
@@ -65,6 +66,13 @@ export async function playAudioBytes(
   file.write(bytes);
 
   const player = createAudioPlayer({ uri: file.uri });
+  if (playbackRate && playbackRate !== 1 && typeof player.setPlaybackRate === 'function') {
+    try {
+      player.setPlaybackRate(playbackRate);
+    } catch {
+      /* ignore unsupported rate */
+    }
+  }
   activePlayer = player;
   activeOwnerId = ownerId;
   activeFinishCb = onFinished ?? null;
@@ -85,11 +93,12 @@ export async function playBase64Audio(
   mimeType: string,
   format: string | undefined,
   ownerId: string,
-  onFinished?: () => void
+  onFinished?: () => void,
+  playbackRate = 1
 ): Promise<void> {
   const ext = audioExtensionForMime(mimeType, format);
   const bytes = base64ToBytes(base64);
-  await playAudioBytes(bytes, ext, ownerId, onFinished);
+  await playAudioBytes(bytes, ext, ownerId, onFinished, playbackRate);
 }
 
 /**
@@ -102,12 +111,16 @@ export async function playMessageReadAloud({
   token,
   text,
   messageId,
+  voiceId,
+  speed = 1,
   onFinished,
 }: {
   baseUrl: string;
   token: string;
   text: string;
   messageId: string;
+  voiceId?: string | null;
+  speed?: number;
   onFinished?: () => void;
 }): Promise<void> {
   const spokenText = stripMarkdownForSpeech(text).slice(0, 4500);
@@ -123,7 +136,11 @@ export async function playMessageReadAloud({
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ text: spokenText }),
+      body: JSON.stringify({
+        text: spokenText,
+        ...(voiceId ? { voiceId } : {}),
+        ...(speed ? { speed } : {}),
+      }),
     });
     if (res.status === 401) {
       const authErr = new Error('Session expired. Please sign in again.');
@@ -133,7 +150,7 @@ export async function playMessageReadAloud({
     if (res.ok) {
       const arrayBuf = await res.arrayBuffer();
       if (arrayBuf.byteLength > 0) {
-        await playAudioBytes(new Uint8Array(arrayBuf), 'mp3', messageId, onFinished);
+        await playAudioBytes(new Uint8Array(arrayBuf), 'mp3', messageId, onFinished, speed);
         return;
       }
     }
@@ -143,7 +160,7 @@ export async function playMessageReadAloud({
   }
 
   // Fallback: Gemini/backend /api/voice/tts
-  const fallback = await synthesizeVoiceTts(baseUrl, token, { text: spokenText });
+  const fallback = await synthesizeVoiceTts(baseUrl, token, { text: spokenText, speed });
   if (!fallback.audioBase64) {
     throw new Error('Speech is temporarily unavailable.');
   }
@@ -152,6 +169,7 @@ export async function playMessageReadAloud({
     fallback.mimeType,
     fallback.format,
     messageId,
-    onFinished
+    onFinished,
+    speed
   );
 }

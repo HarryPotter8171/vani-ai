@@ -13,7 +13,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -47,8 +47,13 @@ import {
   toChatMessageAttachments,
 } from '../lib/attachments';
 import {
+  getAutoReadReplies,
+  getAutoScrollEnabled,
   getCachedChatList,
   getSelectedModelKey,
+  getSendOnEnter,
+  getTtsSpeed,
+  getTtsVoiceId,
   setCachedChatList,
   setSelectedModelKey,
 } from '../lib/storage';
@@ -107,6 +112,12 @@ export default function ChatScreen() {
   const [composerMode, setComposerMode] = useState<ComposerMode | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [userMenuMessage, setUserMenuMessage] = useState<ChatMessage | null>(null);
+  const [isTemporaryChat, setIsTemporaryChat] = useState(false);
+  const [autoScrollPref, setAutoScrollPref] = useState(true);
+  const [sendOnEnterPref, setSendOnEnterPref] = useState(false);
+  const [autoReadPref, setAutoReadPref] = useState(false);
+  const [ttsVoiceIdPref, setTtsVoiceIdPref] = useState<string | null>(null);
+  const [ttsSpeedPref, setTtsSpeedPref] = useState<number>(1);
   const composerInputRef = useRef<ChatComposerInputRef | null>(null);
 
   // Full-screen image viewer
@@ -213,6 +224,32 @@ export default function ChatScreen() {
       active = false;
     };
   }, [token, refreshChats, loadModels]);
+
+  // Reload user chat/voice preferences whenever returning from Settings.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void Promise.all([
+        getAutoScrollEnabled(),
+        getSendOnEnter(),
+        getAutoReadReplies(),
+        getTtsVoiceId(),
+        getTtsSpeed(),
+        getSelectedModelKey(),
+      ]).then(([autoScroll, sendOnEnter, autoRead, voiceId, speed, savedModel]) => {
+        if (!active) return;
+        setAutoScrollPref(autoScroll);
+        setSendOnEnterPref(sendOnEnter);
+        setAutoReadPref(autoRead);
+        setTtsVoiceIdPref(voiceId);
+        setTtsSpeedPref(speed);
+        if (savedModel) setSelectedModelKeyState(savedModel);
+      });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   // Debounced server-side chat search merged cleanly with instant local filter.
   useEffect(() => {
@@ -562,6 +599,7 @@ export default function ChatScreen() {
     setPendingAttachments([]);
     setComposerMode(null);
     setEditingMessageId(null);
+    setIsTemporaryChat(false);
     setInput('');
     stickToBottomRef.current = true;
     setShowScrollFab(false);
@@ -582,6 +620,8 @@ export default function ChatScreen() {
           token,
           text: msg.content,
           messageId: msg.id,
+          voiceId: ttsVoiceIdPref,
+          speed: ttsSpeedPref,
           onFinished: () => {
             setSpeakingMessageId((curr) => (curr === msg.id ? null : curr));
           },
@@ -595,7 +635,7 @@ export default function ChatScreen() {
         showToast(err instanceof Error ? err.message : 'Unable to play audio', 'error');
       }
     },
-    [apiBaseUrl, token, speakingMessageId, handleUnauthorized, showToast]
+    [apiBaseUrl, token, speakingMessageId, ttsVoiceIdPref, ttsSpeedPref, handleUnauthorized, showToast]
   );
 
   const handleVoiceTurnComplete = useCallback(
@@ -637,6 +677,7 @@ export default function ChatScreen() {
         setPendingAttachments([]);
         setComposerMode(null);
         setEditingMessageId(null);
+        setIsTemporaryChat(false);
         stickToBottomRef.current = true;
         scrollToBottom(false);
       } catch (err) {
@@ -667,11 +708,14 @@ export default function ChatScreen() {
       assistantId: string,
       chatIdForRequest: string | null,
       isFirstTurn: boolean,
-      fileIds?: string[]
+      fileIds?: string[],
+      extraOpts?: { temporary?: boolean; preferWebSearch?: boolean }
     ) => {
       if (!token) return;
+      const temporaryRun = Boolean(extraOpts?.temporary);
+      let streamedReplyText = '';
       setIsStreaming(true);
-      stickToBottomRef.current = true;
+      stickToBottomRef.current = autoScrollPref;
       setShowScrollFab(false);
 
       let resolvedChatId = chatIdForRequest;
@@ -682,8 +726,10 @@ export default function ChatScreen() {
         token,
         messages: historyForApi,
         fileIds,
-        chatId: chatIdForRequest,
+        chatId: temporaryRun ? null : chatIdForRequest,
         model: selectedModelKey,
+        temporary: temporaryRun,
+        preferWebSearch: Boolean(extraOpts?.preferWebSearch),
         onEvent: (event) => {
           if (event.meta) {
             setMessages((prev) =>
@@ -766,6 +812,9 @@ export default function ChatScreen() {
           }
 
           if (event.delta) {
+            streamedReplyText = event.replace
+              ? event.delta || ''
+              : streamedReplyText + (event.delta || '');
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -776,7 +825,7 @@ export default function ChatScreen() {
                   : m
               )
             );
-            if (stickToBottomRef.current) {
+            if (autoScrollPref && stickToBottomRef.current) {
               scrollToBottom(false);
             }
           }
@@ -816,7 +865,7 @@ export default function ChatScreen() {
             );
           }
 
-          if (event.done && event.chatId) {
+          if (event.done && event.chatId && !temporaryRun) {
             resolvedChatId = String(event.chatId);
             setActiveChatId(resolvedChatId);
           }
@@ -858,7 +907,7 @@ export default function ChatScreen() {
             )
           );
 
-          if (resolvedChatId && isFirstTurn && firstUserText && token) {
+          if (!temporaryRun && resolvedChatId && isFirstTurn && firstUserText && token) {
             void generateChatTitleRemote(apiBaseUrl, token, resolvedChatId, firstUserText)
               .then(async (res) => {
                 if (res.generated && res.title && resolvedChatId) {
@@ -869,16 +918,44 @@ export default function ChatScreen() {
               .finally(() => {
                 void refreshChats();
               });
-          } else {
+          } else if (!temporaryRun) {
             void refreshChats();
+          }
+
+          if (autoReadPref && streamedReplyText.trim() && token) {
+            setSpeakingMessageId(assistantId);
+            void playMessageReadAloud({
+              baseUrl: apiBaseUrl,
+              token,
+              text: streamedReplyText,
+              messageId: assistantId,
+              voiceId: ttsVoiceIdPref,
+              speed: ttsSpeedPref,
+              onFinished: () => {
+                setSpeakingMessageId((curr) => (curr === assistantId ? null : curr));
+              },
+            }).catch(() => {
+              setSpeakingMessageId((curr) => (curr === assistantId ? null : curr));
+            });
           }
         },
       });
 
       streamRef.current = handle;
-      scrollToBottom(true);
+      if (autoScrollPref) scrollToBottom(true);
     },
-    [apiBaseUrl, token, selectedModelKey, handleUnauthorized, refreshChats, scrollToBottom]
+    [
+      apiBaseUrl,
+      token,
+      selectedModelKey,
+      autoScrollPref,
+      autoReadPref,
+      ttsVoiceIdPref,
+      ttsSpeedPref,
+      handleUnauthorized,
+      refreshChats,
+      scrollToBottom,
+    ]
   );
 
   const handleSendText = useCallback(
@@ -953,12 +1030,16 @@ export default function ChatScreen() {
         },
       ];
 
+      const wantWebSearch = composerMode === 'web_search';
       setMessages([...baseHistory, userMsg, assistantPlaceholder]);
       setInput('');
       setPendingAttachments([]);
       setComposerMode(null);
       setEditingMessageId(null);
-      sendHistory(historyForApi, assistantId, activeChatId, isFirstTurn, fileIds);
+      sendHistory(historyForApi, assistantId, activeChatId, isFirstTurn, fileIds, {
+        temporary: isTemporaryChat,
+        preferWebSearch: wantWebSearch,
+      });
     },
     [
       isStreaming,
@@ -966,6 +1047,7 @@ export default function ChatScreen() {
       pendingAttachments,
       composerMode,
       editingMessageId,
+      isTemporaryChat,
       messages,
       activeChatId,
       sendHistory,
@@ -1157,18 +1239,68 @@ export default function ChatScreen() {
             <Ionicons name="chevron-down" size={15} color={colors.textMuted} />
           </Pressable>
 
-          <Pressable
-            onPress={() => {
-              hapticLight();
-              handleNewChat();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="New chat"
-            style={({ pressed }) => [styles.barIconBtn, pressed && { opacity: 0.7 }]}
-          >
-            <Ionicons name="create-outline" size={22} color={colors.text} />
-          </Pressable>
+          <View style={styles.rightActions}>
+            <Pressable
+              onPress={() => {
+                hapticSelection();
+                setIsTemporaryChat((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setActiveChatId(null);
+                    setMessages([]);
+                    showToast('Temporary chat enabled');
+                  } else {
+                    showToast('Standard chat restored');
+                  }
+                  return next;
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isTemporaryChat ? 'Disable temporary chat' : 'Enable temporary chat'
+              }
+              style={({ pressed }) => [
+                styles.barIconBtnSmall,
+                isTemporaryChat && { backgroundColor: colors.accentSoft },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Ionicons
+                name={isTemporaryChat ? 'eye-off' : 'eye-off-outline'}
+                size={20}
+                color={isTemporaryChat ? colors.accent : colors.text}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                hapticLight();
+                handleNewChat();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="New chat"
+              style={({ pressed }) => [styles.barIconBtnSmall, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="create-outline" size={21} color={colors.text} />
+            </Pressable>
+          </View>
         </View>
+
+        {isTemporaryChat ? (
+          <View
+            style={[
+              styles.tempBanner,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Ionicons name="eye-off-outline" size={14} color={colors.accent} />
+            <Text style={[styles.tempBannerText, { color: colors.textSecondary }]}>
+              Temporary Chat • Won't appear in history or update memory
+            </Text>
+          </View>
+        ) : null}
 
         {/* Main Content */}
         <View style={styles.flex}>
@@ -1257,6 +1389,7 @@ export default function ChatScreen() {
           authToken={token}
           activeMode={composerMode}
           onClearMode={() => setComposerMode(null)}
+          sendOnEnter={sendOnEnterPref}
           isEditingMessage={Boolean(editingMessageId)}
           onCancelEdit={() => {
             setEditingMessageId(null);
@@ -1287,6 +1420,7 @@ export default function ChatScreen() {
         }}
         onNewChat={handleNewChat}
         onOpenChatOptions={(chat) => setOptionsChat(chat)}
+        onOpenLibrary={() => router.push('/library')}
         onOpenResearch={() => router.push('/research')}
         onOpenMemory={() => router.push('/memory')}
         onOpenSettings={() => router.push('/settings')}
@@ -1418,6 +1552,34 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  rightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  barIconBtnSmall: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tempBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  tempBannerText: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   modelPill: {
     flexDirection: 'row',

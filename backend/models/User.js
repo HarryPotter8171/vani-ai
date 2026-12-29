@@ -59,6 +59,13 @@ const UserSchema = new mongoose.Schema(
       favoriteModel: { type: String, default: "", trim: true, maxlength: 80 },
       uiPreferences: { type: String, default: "", trim: true, maxlength: 400 },
     },
+
+    /** User-controlled Personalization / Custom Instructions injected into system prompt. */
+    customInstructions: {
+      enabled: { type: Boolean, default: false },
+      aboutUser: { type: String, default: "", trim: true, maxlength: 1500 },
+      responseStyle: { type: String, default: "", trim: true, maxlength: 1500 },
+    },
   },
   {
     timestamps: true,

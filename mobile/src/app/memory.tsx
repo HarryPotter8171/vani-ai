@@ -7,12 +7,12 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -20,10 +20,13 @@ import { useToast } from '../context/ToastContext';
 import { useTheme } from '../theme/ThemeProvider';
 import {
   ApiError,
+  clearAllMemories,
   createMemoryItem,
   deleteMemoryItem,
   fetchMemories,
+  fetchUserSettings,
   updateMemoryItem,
+  updateUserSettings,
 } from '../lib/apiClient';
 import {
   filterMemories,
@@ -33,6 +36,11 @@ import {
   removeMemoryFromList,
   upsertMemoryInList,
 } from '../lib/memoryHelpers';
+import {
+  getCachedMemoryEnabled,
+  setCachedMemoryEnabled,
+} from '../lib/storage';
+import { hapticLight, hapticSelection, hapticSuccess } from '../lib/haptics';
 import { MemoryEditorModal } from '../components/MemoryEditorModal';
 import { radius, spacing } from '../theme/colors';
 import type { MemoryCategory, MemoryItem } from '../types/api';
@@ -45,9 +53,11 @@ export default function MemoryScreen() {
   const { token, apiBaseUrl, handleUnauthorized } = useAuth();
   const insets = useSafeAreaInsets();
 
+  const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<MemoryCategory | 'all'>('all');
@@ -62,8 +72,15 @@ export default function MemoryScreen() {
       else setLoading(true);
       setError(null);
       try {
-        const res = await fetchMemories(apiBaseUrl, token, { limit: 100 });
+        const [res, settings] = await Promise.all([
+          fetchMemories(apiBaseUrl, token, { limit: 100 }),
+          fetchUserSettings(apiBaseUrl, token).catch(() => null),
+        ]);
         setMemories(Array.isArray(res.memories) ? res.memories : []);
+        if (settings && typeof settings.enabled === 'boolean') {
+          setMemoryEnabled(settings.enabled);
+          void setCachedMemoryEnabled(settings.enabled);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           await handleUnauthorized();
@@ -79,8 +96,27 @@ export default function MemoryScreen() {
   );
 
   useEffect(() => {
+    void getCachedMemoryEnabled().then((val) => setMemoryEnabled(val));
     void loadMemories(false);
   }, [loadMemories]);
+
+  const handleToggleMemoryEnabled = async (next: boolean) => {
+    hapticSelection();
+    setMemoryEnabled(next);
+    void setCachedMemoryEnabled(next);
+    if (!token) return;
+    try {
+      await updateUserSettings(apiBaseUrl, token, { enabled: next });
+      showToast(next ? 'Memory enabled' : 'Memory paused', 'success');
+    } catch (err) {
+      setMemoryEnabled(!next);
+      void setCachedMemoryEnabled(!next);
+      showToast(
+        err instanceof Error ? err.message : 'Unable to update memory setting',
+        'error'
+      );
+    }
+  };
 
   const visibleMemories = useMemo(
     () => filterMemories(memories, searchQuery, activeCategory),
@@ -88,13 +124,13 @@ export default function MemoryScreen() {
   );
 
   const openAdd = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    hapticLight();
     setEditingMemory(null);
     setEditorVisible(true);
   };
 
   const openEdit = (item: MemoryItem) => {
-    void Haptics.selectionAsync();
+    hapticSelection();
     setEditingMemory(item);
     setEditorVisible(true);
   };
@@ -107,14 +143,14 @@ export default function MemoryScreen() {
         if (res.memory) {
           setMemories((prev) => upsertMemoryInList(prev, res.memory));
         }
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        hapticSuccess();
         showToast('Memory updated', 'success');
       } else {
         const res = await createMemoryItem(apiBaseUrl, token, payload);
         if (res.memory) {
           setMemories((prev) => upsertMemoryInList(prev, res.memory));
         }
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        hapticSuccess();
         showToast(res.deduplicated ? 'Updated existing memory' : 'Memory saved', 'success');
       }
     } catch (err) {
@@ -142,7 +178,7 @@ export default function MemoryScreen() {
               try {
                 await deleteMemoryItem(apiBaseUrl, token, item.id);
                 setMemories((prev) => removeMemoryFromList(prev, item.id));
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                hapticSuccess();
                 showToast('Memory deleted', 'success');
               } catch (err) {
                 if (err instanceof ApiError && err.status === 401) {
@@ -153,6 +189,44 @@ export default function MemoryScreen() {
                   err instanceof Error ? err.message : 'Unable to delete memory',
                   'error'
                 );
+              }
+            })();
+          },
+        },
+      ]
+    );
+  };
+
+  const confirmClearAll = () => {
+    if (memories.length === 0 || clearing) return;
+    Alert.alert(
+      'Clear all memories?',
+      `This will permanently delete all ${memories.length} saved memories. This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear All',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              if (!token) return;
+              setClearing(true);
+              try {
+                await clearAllMemories(apiBaseUrl, token);
+                setMemories([]);
+                hapticSuccess();
+                showToast('All memories cleared', 'success');
+              } catch (err) {
+                if (err instanceof ApiError && err.status === 401) {
+                  await handleUnauthorized();
+                  return;
+                }
+                showToast(
+                  err instanceof Error ? err.message : 'Unable to clear memories',
+                  'error'
+                );
+              } finally {
+                setClearing(false);
               }
             })();
           },
@@ -175,28 +249,59 @@ export default function MemoryScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back to chat"
+          accessibilityLabel="Back"
           style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }]}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
         <Text style={[styles.headerTitle, { color: colors.text }]}>Memory</Text>
         <Pressable
-          onPress={openAdd}
+          onPress={confirmClearAll}
+          disabled={memories.length === 0 || clearing}
           accessibilityRole="button"
-          accessibilityLabel="Add memory"
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }]}
+          accessibilityLabel="Clear all memories"
+          style={({ pressed }) => [
+            styles.iconBtn,
+            { opacity: memories.length === 0 || clearing ? 0.3 : 1 },
+            pressed && { opacity: 0.65 },
+          ]}
         >
-          <Ionicons name="add" size={26} color={colors.accent} />
+          <Ionicons name="trash-outline" size={21} color={colors.danger} />
         </Pressable>
       </View>
 
-      {/* Search + category filter */}
+      {/* Global Memory Toggle */}
       <View style={styles.controls}>
         <View
           style={[
+            styles.toggleCard,
+            { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
+          ]}
+        >
+          <View style={styles.toggleBody}>
+            <Text style={[styles.toggleTitle, { color: colors.text }]}>
+              Remember things about me
+            </Text>
+            <Text style={[styles.toggleDesc, { color: colors.textMuted }]}>
+              {memoryEnabled
+                ? 'VANI learns helpful facts & preferences across chats.'
+                : 'Memory is paused — no new facts will be saved or injected.'}
+            </Text>
+          </View>
+          <Switch
+            value={memoryEnabled}
+            onValueChange={(v) => {
+              void handleToggleMemoryEnabled(v);
+            }}
+            trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
+            thumbColor={memoryEnabled ? colors.accent : colors.textMuted}
+          />
+        </View>
+
+        <View
+          style={[
             styles.searchBox,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
           ]}
         >
           <Ionicons name="search-outline" size={18} color={colors.textMuted} />
@@ -226,14 +331,14 @@ export default function MemoryScreen() {
               <Pressable
                 key={cat}
                 onPress={() => {
-                  void Haptics.selectionAsync();
+                  hapticSelection();
                   setActiveCategory(cat);
                 }}
                 style={[
                   styles.filterChip,
                   {
                     backgroundColor: active ? colors.accentSoft : colors.surface,
-                    borderColor: active ? colors.accent : colors.border,
+                    borderColor: active ? colors.accent : colors.borderSubtle,
                   },
                 ]}
               >
@@ -274,7 +379,7 @@ export default function MemoryScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: Math.max(insets.bottom, spacing.xl) + 72 },
+            { paddingBottom: Math.max(insets.bottom, spacing.xl) + 84 },
           ]}
           refreshControl={
             <RefreshControl
@@ -294,7 +399,7 @@ export default function MemoryScreen() {
                 styles.card,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.border,
+                  borderColor: colors.borderSubtle,
                 },
                 pressed && { opacity: 0.85 },
               ]}
@@ -342,6 +447,24 @@ export default function MemoryScreen() {
               </View>
             </Pressable>
           )}
+          ListFooterComponent={
+            memories.length > 0 ? (
+              <Pressable
+                onPress={confirmClearAll}
+                disabled={clearing}
+                style={({ pressed }) => [
+                  styles.clearAllBtn,
+                  { backgroundColor: colors.dangerSoft, borderColor: `${colors.danger}44` },
+                  pressed && { opacity: 0.8 },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                <Text style={[styles.clearAllText, { color: colors.danger }]}>
+                  {clearing ? 'Clearing…' : 'Clear All Memories'}
+                </Text>
+              </Pressable>
+            ) : undefined
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
               <View style={[styles.emptyIcon, { backgroundColor: colors.accentSoft }]}>
@@ -355,7 +478,7 @@ export default function MemoryScreen() {
               <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
                 {searchQuery.trim() || activeCategory !== 'all'
                   ? 'Try clearing your search or choosing another category.'
-                  : 'Save preferences, facts, or project details so VANI remembers them across conversations.'}
+                  : 'Teach VANI your preferences, goals, or work context so answers stay personal.'}
               </Text>
               {!searchQuery.trim() && activeCategory === 'all' ? (
                 <Pressable
@@ -363,7 +486,7 @@ export default function MemoryScreen() {
                   style={[styles.emptyBtn, { backgroundColor: colors.accent }]}
                 >
                   <Ionicons name="add" size={18} color="#FFFFFF" />
-                  <Text style={styles.emptyBtnText}>Add first memory</Text>
+                  <Text style={styles.emptyBtnText}>Add Memory</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -371,7 +494,7 @@ export default function MemoryScreen() {
         />
       )}
 
-      {/* Floating Add Button */}
+      {/* Floating + Add Memory pill */}
       <Pressable
         onPress={openAdd}
         accessibilityRole="button"
@@ -385,7 +508,8 @@ export default function MemoryScreen() {
           pressed && { opacity: 0.88 },
         ]}
       >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <Ionicons name="add" size={21} color="#FFFFFF" />
+        <Text style={styles.fabText}>Add Memory</Text>
       </Pressable>
 
       <MemoryEditorModal
@@ -422,6 +546,28 @@ const styles = StyleSheet.create({
   controls: {
     paddingTop: spacing.md,
     gap: spacing.sm,
+  },
+  toggleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginHorizontal: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.md,
+  },
+  toggleBody: {
+    flex: 1,
+    gap: 2,
+  },
+  toggleTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  toggleDesc: {
+    fontSize: 12,
+    lineHeight: 16.5,
   },
   searchBox: {
     flexDirection: 'row',
@@ -526,8 +672,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  clearAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 48,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    marginTop: spacing.md,
+  },
+  clearAllText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
   empty: {
-    paddingTop: spacing.xxl * 2,
+    paddingTop: spacing.xxl * 1.5,
     paddingHorizontal: spacing.xl,
     alignItems: 'center',
     gap: spacing.sm + 2,
@@ -567,9 +727,11 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: spacing.lg,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    height: 50,
+    paddingHorizontal: spacing.lg,
+    borderRadius: 25,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 8,
@@ -577,5 +739,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
+  },
+  fabText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
 });

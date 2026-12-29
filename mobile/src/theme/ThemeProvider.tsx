@@ -4,31 +4,64 @@ import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
 import {
   amoledColors,
+  applyAccentToTheme,
   darkColors,
   lightColors,
+  TEXT_SIZE_SCALES,
+  type AccentId,
+  type TextSize,
   type ThemeColors,
   type ThemeMode,
 } from './colors';
-import { getThemeMode, setThemeMode as persistThemeMode } from '../lib/storage';
+import { setHapticsEnabledState } from '../lib/haptics';
+import {
+  getAccentColor,
+  getHapticsEnabled,
+  getTextSize,
+  getThemeMode,
+  setAccentColor as persistAccentColor,
+  setHapticsEnabled as persistHapticsEnabled,
+  setTextSize as persistTextSize,
+  setThemeMode as persistThemeMode,
+} from '../lib/storage';
 
 interface ThemeContextValue {
   mode: ThemeMode;
   resolved: 'dark' | 'light';
+  accent: AccentId;
+  textSize: TextSize;
+  fontScale: number;
+  hapticsEnabled: boolean;
   colors: ThemeColors;
   setMode: (mode: ThemeMode) => void;
+  setAccent: (accent: AccentId) => void;
+  setTextSize: (size: TextSize) => void;
+  setHapticsEnabled: (enabled: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  // Default to flagship Gemini Dark aesthetic before AsyncStorage hydrates.
   const [mode, setModeState] = useState<ThemeMode>('dark');
+  const [accent, setAccentState] = useState<AccentId>('violet');
+  const [textSize, setTextSizeState] = useState<TextSize>('default');
+  const [hapticsEnabled, setHapticsState] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;
-    void getThemeMode().then((saved) => {
-      if (active && saved) setModeState(saved);
+    void Promise.all([
+      getThemeMode(),
+      getAccentColor(),
+      getTextSize(),
+      getHapticsEnabled(),
+    ]).then(([savedMode, savedAccent, savedSize, savedHaptics]) => {
+      if (!active) return;
+      if (savedMode) setModeState(savedMode);
+      if (savedAccent) setAccentState(savedAccent);
+      if (savedSize) setTextSizeState(savedSize);
+      setHapticsState(savedHaptics);
+      setHapticsEnabledState(savedHaptics);
     });
     return () => {
       active = false;
@@ -44,12 +77,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         ? 'light'
         : 'dark';
 
-  const colors: ThemeColors =
-    mode === 'amoled'
-      ? amoledColors
-      : resolved === 'dark'
-        ? darkColors
-        : lightColors;
+  const colors: ThemeColors = useMemo(() => {
+    const base =
+      mode === 'amoled'
+        ? amoledColors
+        : resolved === 'dark'
+          ? darkColors
+          : lightColors;
+    return applyAccentToTheme(base, accent, resolved === 'light');
+  }, [mode, resolved, accent]);
+
+  const fontScale = TEXT_SIZE_SCALES[textSize];
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
@@ -60,9 +98,49 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     void persistThemeMode(next);
   }, []);
 
+  const setAccent = useCallback((next: AccentId) => {
+    setAccentState(next);
+    void persistAccentColor(next);
+  }, []);
+
+  const setTextSize = useCallback((next: TextSize) => {
+    setTextSizeState(next);
+    void persistTextSize(next);
+  }, []);
+
+  const setHapticsEnabled = useCallback((next: boolean) => {
+    setHapticsState(next);
+    setHapticsEnabledState(next);
+    void persistHapticsEnabled(next);
+  }, []);
+
   const value = useMemo(
-    () => ({ mode, resolved, colors, setMode }),
-    [mode, resolved, colors, setMode]
+    () => ({
+      mode,
+      resolved,
+      accent,
+      textSize,
+      fontScale,
+      hapticsEnabled,
+      colors,
+      setMode,
+      setAccent,
+      setTextSize,
+      setHapticsEnabled,
+    }),
+    [
+      mode,
+      resolved,
+      accent,
+      textSize,
+      fontScale,
+      hapticsEnabled,
+      colors,
+      setMode,
+      setAccent,
+      setTextSize,
+      setHapticsEnabled,
+    ]
   );
 
   return (

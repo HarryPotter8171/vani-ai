@@ -33,11 +33,22 @@ function InlineText({
   text: string;
   baseStyle?: object;
 }) {
-  const { colors } = useTheme();
+  const { colors, fontScale } = useTheme();
   const segments = useMemo(() => parseInlineMarkdown(text), [text]);
 
   return (
-    <Text selectable style={[styles.bodyText, { color: colors.text }, baseStyle]}>
+    <Text
+      selectable
+      style={[
+        styles.bodyText,
+        {
+          color: colors.text,
+          fontSize: 15.5 * fontScale,
+          lineHeight: 24 * fontScale,
+        },
+        baseStyle,
+      ]}
+    >
       {segments.map((seg, idx) => {
         if (seg.type === 'bold') {
           return (
@@ -267,7 +278,7 @@ function MarkdownTable({
 }
 
 export function MarkdownText({ content }: { content: string }) {
-  const { colors } = useTheme();
+  const { colors, fontScale } = useTheme();
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
 
   if (blocks.length === 0) return null;
@@ -282,15 +293,16 @@ export function MarkdownText({ content }: { content: string }) {
           return <MarkdownTable key={idx} headers={block.headers} rows={block.rows} />;
         }
         if (block.type === 'heading') {
-          const fontSize =
+          const base =
             block.level === 1 ? 22 : block.level === 2 ? 19 : block.level === 3 ? 17 : 15.5;
+          const fontSize = base * fontScale;
           return (
             <InlineText
               key={idx}
               text={block.text}
               baseStyle={{
                 fontSize,
-                lineHeight: fontSize + 7,
+                lineHeight: fontSize + 7 * fontScale,
                 fontWeight: '700',
                 letterSpacing: -0.2,
                 marginTop: idx === 0 ? 0 : spacing.sm,

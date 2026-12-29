@@ -33,6 +33,7 @@ interface ChatComposerProps {
   authToken: string | null;
   activeMode: ComposerMode | null;
   onClearMode: () => void;
+  sendOnEnter?: boolean;
   isEditingMessage?: boolean;
   onCancelEdit?: () => void;
   onRemoveAttachment: (localId: string) => void;
@@ -53,6 +54,7 @@ export function ChatComposer({
   authToken,
   activeMode,
   onClearMode,
+  sendOnEnter = false,
   isEditingMessage,
   onCancelEdit,
   onRemoveAttachment,
@@ -286,6 +288,14 @@ export function ChatComposer({
             placeholder={placeholder}
             placeholderTextColor={colors.textMuted}
             multiline
+            blurOnSubmit={sendOnEnter}
+            returnKeyType={sendOnEnter ? 'send' : 'default'}
+            onSubmitEditing={() => {
+              if (sendOnEnter && canSend && !isStreaming) {
+                hapticLight();
+                onSend();
+              }
+            }}
             maxLength={12000}
             textAlignVertical="center"
             style={[styles.input, { color: colors.text }]}

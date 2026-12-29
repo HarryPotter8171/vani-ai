@@ -213,6 +213,37 @@ export interface MemoryListResponse {
   offset: number;
 }
 
+export interface CustomInstructions {
+  enabled: boolean;
+  aboutUser: string;
+  responseStyle: string;
+}
+
+export interface UserSettingsResponse {
+  enabled: boolean;
+  customInstructions: CustomInstructions;
+}
+
+export interface TtsVoiceOption {
+  id: string;
+  name: string;
+  gender: 'female' | 'male';
+  style: string;
+}
+
+export interface MediaLibraryItem {
+  id: string;
+  fileId?: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  imageUrl?: string;
+  role: 'user' | 'assistant' | 'system';
+  chatId: string;
+  chatTitle: string;
+  createdAt?: string;
+}
+
 // --- Voice & TTS -------------------------------------------------------------
 
 export type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';

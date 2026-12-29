@@ -19,6 +19,34 @@ export const ELEVENLABS_MAX_CHARS =
 export const ELEVENLABS_RATE_LIMIT_WINDOW_MS = 60_000;
 export const ELEVENLABS_RATE_LIMIT_MAX = 40;
 
+/** Curated ElevenLabs prebuilt voices available for Read Aloud. */
+export const ELEVENLABS_VOICES = Object.freeze([
+  { id: "cgSgspJ2msm6clMCkdW9", name: "Jessica", gender: "female", style: "warm, expressive" },
+  { id: "pFZP5JQG7iQjIQuC4Bku", name: "Lily", gender: "female", style: "calm, velvety" },
+  { id: "EXAVITQu4vr4xnSDxMaL", name: "Sarah", gender: "female", style: "soft, reassuring" },
+  { id: "9BWtsMINqrJLrRacOk9x", name: "Aria", gender: "female", style: "clear, energetic" },
+  { id: "JBFqnCBsd6RMkjVDRZzb", name: "George", gender: "male", style: "warm, narrative" },
+  { id: "pNInz6obpgDQGcFmaJgB", name: "Adam", gender: "male", style: "deep, steady" },
+]);
+
+const ALLOWED_ELEVENLABS_IDS = new Set([
+  ELEVENLABS_VOICE_ID,
+  ...ELEVENLABS_VOICES.map((v) => v.id),
+]);
+
+export function resolveElevenLabsVoiceId(requested) {
+  if (typeof requested === "string" && ALLOWED_ELEVENLABS_IDS.has(requested.trim())) {
+    return requested.trim();
+  }
+  return ELEVENLABS_VOICE_ID;
+}
+
+export function clampElevenLabsSpeed(speed) {
+  const n = Number(speed);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(1.2, Math.max(0.7, Math.round(n * 100) / 100));
+}
+
 /**
  * Strip markdown / code so TTS sounds natural.
  * Identity Guard runs first so we never speak provider/model claims.
@@ -43,7 +71,7 @@ export function sanitizeForSpeech(text, userMessage = "") {
  * Stream MP3 audio from ElevenLabs into an Express response.
  * Pipes upstream chunks as they arrive (no full-buffer wait).
  *
- * @param {{ text: string, userMessage?: string, signal?: AbortSignal }} input
+ * @param {{ text: string, voiceId?: string, speed?: number, userMessage?: string, signal?: AbortSignal }} input
  * @param {import('express').Response} res
  */
 export async function streamElevenLabsMp3(input, res) {
@@ -71,9 +99,10 @@ export async function streamElevenLabsMp3(input, res) {
     throw err;
   }
 
-  const voiceId = ELEVENLABS_VOICE_ID;
+  const voiceId = resolveElevenLabsVoiceId(input.voiceId);
   const modelId = ELEVENLABS_MODEL;
   const outputFormat = ELEVENLABS_OUTPUT_FORMAT;
+  const speed = clampElevenLabsSpeed(input.speed);
 
   const url = new URL(
     `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream`
@@ -82,6 +111,12 @@ export async function streamElevenLabsMp3(input, res) {
   // 4 = max latency optimization (Flash v2.5 streaming).
   url.searchParams.set("optimize_streaming_latency", "4");
 
+  const body = {
+    text: clean,
+    model_id: modelId,
+    ...(speed != null ? { voice_settings: { speed } } : {}),
+  };
+
   const upstream = await fetch(url, {
     method: "POST",
     headers: {
@@ -89,10 +124,7 @@ export async function streamElevenLabsMp3(input, res) {
       "Content-Type": "application/json",
       Accept: "audio/mpeg",
     },
-    body: JSON.stringify({
-      text: clean,
-      model_id: modelId,
-    }),
+    body: JSON.stringify(body),
     signal: input.signal,
   });
 

@@ -1,17 +1,30 @@
 import {
+  ELEVENLABS_VOICES,
+  ELEVENLABS_VOICE_ID,
   streamElevenLabsMp3,
   ELEVENLABS_RATE_LIMIT_MAX,
   ELEVENLABS_RATE_LIMIT_WINDOW_MS,
 } from "../services/elevenLabsTts.js";
 
 /**
+ * GET /api/tts/voices
+ * Lists curated ElevenLabs voices for Read Aloud.
+ */
+export function listTtsVoices(_req, res) {
+  return res.json({
+    voices: ELEVENLABS_VOICES,
+    defaultVoiceId: ELEVENLABS_VOICE_ID,
+  });
+}
+
+/**
  * POST /api/tts
- * Body: { text: string }
- * Streams MP3 audio from ElevenLabs (Flash v2.5 / Jessica).
+ * Body: { text: string, voiceId?: string, speed?: number }
+ * Streams MP3 audio from ElevenLabs (Flash v2.5).
  */
 export async function textToSpeech(req, res) {
   try {
-    const { text } = req.body || {};
+    const { text, voiceId, speed } = req.body || {};
     if (!text || typeof text !== "string") {
       return res.status(400).json({
         error: "text is required.",
@@ -27,6 +40,8 @@ export async function textToSpeech(req, res) {
     await streamElevenLabsMp3(
       {
         text,
+        voiceId,
+        speed,
         signal: abort.signal,
       },
       res

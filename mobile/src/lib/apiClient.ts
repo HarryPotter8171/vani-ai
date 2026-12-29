@@ -5,6 +5,8 @@ import type {
   ChatDetail,
   ChatSseEvent,
   ChatSummary,
+  CustomInstructions,
+  MediaLibraryItem,
   MemoryCategory,
   MemoryItem,
   MemoryListResponse,
@@ -13,7 +15,9 @@ import type {
   ResearchDetail,
   ResearchSseEvent,
   ResearchSummary,
+  TtsVoiceOption,
   UploadedFileMeta,
+  UserSettingsResponse,
   VoiceSession,
   VoiceSttResponse,
   VoiceTtsResponse,
@@ -131,6 +135,84 @@ export function logoutBackend(baseUrl: string, token: string | null): Promise<{ 
 
 export function fetchModels(baseUrl: string, token: string): Promise<ModelsResponse> {
   return apiRequest<ModelsResponse>(baseUrl, '/models', { token });
+}
+
+// --- Health & Latency --------------------------------------------------------
+
+export async function checkBackendHealth(
+  baseUrl: string
+): Promise<{ online: boolean; latencyMs: number | null }> {
+  const rootUrl = baseUrl.replace(/\/api\/?$/, '');
+  const started = Date.now();
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(`${rootUrl}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return { online: false, latencyMs: null };
+    return { online: true, latencyMs: Math.max(1, Date.now() - started) };
+  } catch {
+    return { online: false, latencyMs: null };
+  }
+}
+
+// --- User Settings (Memory toggle + Custom Instructions) ---------------------
+
+export function fetchUserSettings(
+  baseUrl: string,
+  token: string
+): Promise<UserSettingsResponse> {
+  return apiRequest<UserSettingsResponse>(baseUrl, '/memory/settings', { token });
+}
+
+export function updateUserSettings(
+  baseUrl: string,
+  token: string,
+  patch: {
+    enabled?: boolean;
+    customInstructions?: Partial<CustomInstructions>;
+  }
+): Promise<UserSettingsResponse> {
+  return apiRequest<UserSettingsResponse>(baseUrl, '/memory/settings', {
+    method: 'PATCH',
+    token,
+    body: patch,
+  });
+}
+
+export function clearAllMemories(
+  baseUrl: string,
+  token: string
+): Promise<{ deletedCount?: number; deleted?: number }> {
+  return apiRequest(baseUrl, '/memory/clear', {
+    method: 'POST',
+    token,
+    body: {},
+  });
+}
+
+export function fetchTtsVoices(
+  baseUrl: string,
+  token: string
+): Promise<{ voices: TtsVoiceOption[]; defaultVoiceId: string }> {
+  return apiRequest(baseUrl, '/tts/voices', { token });
+}
+
+export function fetchMediaLibrary(
+  baseUrl: string,
+  token: string
+): Promise<{ items: MediaLibraryItem[]; total: number }> {
+  return apiRequest(baseUrl, '/chat/media', { token });
+}
+
+export function deleteAllChats(
+  baseUrl: string,
+  token: string
+): Promise<{ deleted: boolean; deletedCount: number }> {
+  return apiRequest(baseUrl, '/chat', {
+    method: 'DELETE',
+    token,
+  });
 }
 
 // --- Files -------------------------------------------------------------------
@@ -351,7 +433,7 @@ export async function transcribeVoiceAudio(
 export function synthesizeVoiceTts(
   baseUrl: string,
   token: string,
-  payload: { text: string; sessionId?: string }
+  payload: { text: string; sessionId?: string; speed?: number }
 ): Promise<VoiceTtsResponse> {
   return apiRequest<VoiceTtsResponse>(baseUrl, '/voice/tts', {
     method: 'POST',
@@ -592,6 +674,8 @@ export interface StreamChatParams {
   chatId?: string | null;
   model?: string | null;
   voiceMode?: boolean;
+  temporary?: boolean;
+  preferWebSearch?: boolean;
   onEvent: (event: ChatSseEvent) => void;
   onError: (err: ApiError) => void;
   onComplete: () => void;
@@ -696,9 +780,11 @@ export function streamChat(params: StreamChatParams): StreamHandle {
     messages: params.messages,
   };
   if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
-  if (params.chatId) payload.chatId = params.chatId;
+  if (params.chatId && !params.temporary) payload.chatId = params.chatId;
   if (params.model && params.model !== 'auto') payload.model = params.model;
   if (params.voiceMode) payload.voiceMode = true;
+  if (params.temporary) payload.temporary = true;
+  if (params.preferWebSearch) payload.preferWebSearch = true;
 
   xhr.send(JSON.stringify(payload));
 

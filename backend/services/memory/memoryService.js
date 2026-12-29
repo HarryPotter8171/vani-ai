@@ -122,7 +122,7 @@ export async function isMemoryEnabled(userId) {
 
 export async function getMemorySettings(userId) {
   const user = await User.findById(userId)
-    .select("memoryEnabled profile preferences name email")
+    .select("memoryEnabled profile preferences customInstructions name email")
     .lean();
   if (!user) throw new Error("User not found");
   return {
@@ -140,6 +140,11 @@ export async function getMemorySettings(userId) {
       favoriteModel: user.preferences?.favoriteModel || "",
       uiPreferences: user.preferences?.uiPreferences || "",
     },
+    customInstructions: {
+      enabled: user.customInstructions?.enabled === true,
+      aboutUser: user.customInstructions?.aboutUser || "",
+      responseStyle: user.customInstructions?.responseStyle || "",
+    },
   };
 }
 
@@ -147,6 +152,21 @@ export async function updateMemorySettings(userId, patch = {}) {
   const update = {};
   if (typeof patch.enabled === "boolean") {
     update.memoryEnabled = patch.enabled;
+  }
+  if (patch.customInstructions && typeof patch.customInstructions === "object") {
+    if (typeof patch.customInstructions.enabled === "boolean") {
+      update["customInstructions.enabled"] = patch.customInstructions.enabled;
+    }
+    if (typeof patch.customInstructions.aboutUser === "string") {
+      update["customInstructions.aboutUser"] = patch.customInstructions.aboutUser
+        .trim()
+        .slice(0, 1500);
+    }
+    if (typeof patch.customInstructions.responseStyle === "string") {
+      update["customInstructions.responseStyle"] = patch.customInstructions.responseStyle
+        .trim()
+        .slice(0, 1500);
+    }
   }
   if (patch.profile && typeof patch.profile === "object") {
     for (const field of [

@@ -2,12 +2,14 @@ import express from "express";
 import {
   createChat,
   createOrUpdateChat,
+  deleteAllChats,
   deleteChat,
   generateChatTitleForChat,
   getAllChats,
   getChatById,
   getChatShareStatus,
   getSharedChat,
+  getUserMedia,
   pinChat,
   renameChat,
   shareChat,
@@ -43,7 +45,9 @@ router.use(requireAuth);
 router.use(chatRateLimit);
 
 router.get("/list", getAllChats);
+router.get("/media", getUserMedia);
 router.post("/new", createChat);
+router.delete("/", deleteAllChats);
 
 router.get("/:id", getChatById);
 router.patch("/:id/title", updateChatTitle);

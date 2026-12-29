@@ -1,5 +1,67 @@
 export type ThemeMode = 'system' | 'amoled' | 'dark' | 'light';
 
+export type AccentId = 'violet' | 'blue' | 'emerald' | 'amber' | 'rose';
+
+export type TextSize = 'small' | 'default' | 'large';
+
+export interface AccentPreset {
+  id: AccentId;
+  label: string;
+  dark: string;
+  darkSoft: string;
+  light: string;
+  lightSoft: string;
+}
+
+export const ACCENT_PRESETS: readonly AccentPreset[] = [
+  {
+    id: 'violet',
+    label: 'VANI Violet',
+    dark: '#8172FF',
+    darkSoft: 'rgba(129, 114, 255, 0.16)',
+    light: '#5B4AF2',
+    lightSoft: 'rgba(91, 74, 242, 0.11)',
+  },
+  {
+    id: 'blue',
+    label: 'Gemini Blue',
+    dark: '#5B9BFF',
+    darkSoft: 'rgba(91, 155, 255, 0.16)',
+    light: '#2563EB',
+    lightSoft: 'rgba(37, 99, 235, 0.10)',
+  },
+  {
+    id: 'emerald',
+    label: 'Emerald',
+    dark: '#2DD4A0',
+    darkSoft: 'rgba(45, 212, 160, 0.16)',
+    light: '#059669',
+    lightSoft: 'rgba(5, 150, 105, 0.10)',
+  },
+  {
+    id: 'amber',
+    label: 'Amber',
+    dark: '#F5B041',
+    darkSoft: 'rgba(245, 176, 65, 0.16)',
+    light: '#D97706',
+    lightSoft: 'rgba(217, 119, 6, 0.10)',
+  },
+  {
+    id: 'rose',
+    label: 'Rose',
+    dark: '#FB7185',
+    darkSoft: 'rgba(251, 113, 133, 0.16)',
+    light: '#E11D48',
+    lightSoft: 'rgba(225, 29, 72, 0.10)',
+  },
+] as const;
+
+export const TEXT_SIZE_SCALES: Record<TextSize, number> = {
+  small: 0.9,
+  default: 1.0,
+  large: 1.14,
+};
+
 export interface ThemeColors {
   background: string;
   surface: string;
@@ -137,6 +199,20 @@ export const lightColors: ThemeColors = {
   scrim: 'rgba(15, 18, 26, 0.42)',
   statusBarStyle: 'dark',
 };
+
+export function applyAccentToTheme(
+  base: ThemeColors,
+  accentId: AccentId,
+  isLight: boolean
+): ThemeColors {
+  const preset =
+    ACCENT_PRESETS.find((p) => p.id === accentId) ?? ACCENT_PRESETS[0];
+  return {
+    ...base,
+    accent: isLight ? preset.light : preset.dark,
+    accentSoft: isLight ? preset.lightSoft : preset.darkSoft,
+  };
+}
 
 /** 8pt-aligned spacing scale (preserves legacy keys for all screens). */
 export const spacing = {

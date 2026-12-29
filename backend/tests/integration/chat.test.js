@@ -288,4 +288,87 @@ describe("Streaming chat send (SSE) — POST /api/chat", () => {
     const res = await request(app).post("/api/chat").set("Authorization", authHeader).send({});
     expect(res.status).toBe(400);
   });
+
+  it("streams temporary chat without saving to MongoDB", async () => {
+    const { authHeader, user } = await createAuthedUser();
+    const beforeCount = await Chat.countDocuments({ user: user._id });
+
+    const res = await request(app)
+      .post("/api/chat")
+      .set("Authorization", authHeader)
+      .send({ message: "Secret incognito question", temporary: true });
+
+    expect(res.status).toBe(200);
+    const events = parseSSE(res.text);
+    const deltas = events.filter((e) => e.delta).map((e) => e.delta).join("");
+    expect(deltas).toBe("Hello from mock VANI.");
+    const done = events.find((e) => e.done);
+    expect(done).toMatchObject({ done: true, chatId: null, temporary: true });
+
+    const afterCount = await Chat.countDocuments({ user: user._id });
+    expect(afterCount).toBe(beforeCount);
+  });
+});
+
+describe("Media library & bulk delete", () => {
+  it("lists unique image attachments for caller only via GET /api/chat/media", async () => {
+    const alice = await createAuthedUser();
+    const bob = await createAuthedUser();
+    await Chat.create({
+      user: alice.user._id,
+      title: "Alice images",
+      messages: [
+        {
+          role: "assistant",
+          content: "Here you go",
+          attachments: [
+            {
+              fileId: "img-1",
+              name: "sunset.png",
+              mimeType: "image/png",
+              kind: "image",
+              size: 1234,
+            },
+            {
+              fileId: "doc-1",
+              name: "notes.pdf",
+              mimeType: "application/pdf",
+              kind: "pdf",
+              size: 555,
+            },
+          ],
+        },
+      ],
+    });
+    await Chat.create({
+      user: bob.user._id,
+      title: "Bob images",
+      messages: [
+        {
+          role: "user",
+          content: "secret",
+          attachments: [{ fileId: "bob-img", name: "bob.jpg", mimeType: "image/jpeg", kind: "image" }],
+        },
+      ],
+    });
+
+    const res = await request(app).get("/api/chat/media").set("Authorization", alice.authHeader);
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0].fileId).toBe("img-1");
+  });
+
+  it("deletes only caller's chats on DELETE /api/chat", async () => {
+    const alice = await createAuthedUser();
+    const bob = await createAuthedUser();
+    await Chat.create({ user: alice.user._id, title: "A1" });
+    await Chat.create({ user: alice.user._id, title: "A2" });
+    await Chat.create({ user: bob.user._id, title: "B1" });
+
+    const res = await request(app).delete("/api/chat").set("Authorization", alice.authHeader);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ deleted: true, deletedCount: 2 });
+    expect(await Chat.countDocuments({ user: alice.user._id })).toBe(0);
+    expect(await Chat.countDocuments({ user: bob.user._id })).toBe(1);
+  });
 });

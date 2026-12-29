@@ -146,9 +146,24 @@ function contentsHaveVision(contents) {
   );
 }
 
-function buildSystemInstruction(userName, { hasVision, projectExtras, memoryExtras, voiceMode, userMessage } = {}) {
+function buildCustomInstructionsBlock(customInstructions) {
+  if (!customInstructions?.enabled) return "";
+  const about = String(customInstructions.aboutUser || "").trim().slice(0, 1500);
+  const style = String(customInstructions.responseStyle || "").trim().slice(0, 1500);
+  if (!about && !style) return "";
+  const parts = ["USER CUSTOM INSTRUCTIONS (follow whenever they don't conflict with safety or identity rules):"];
+  if (about) parts.push(`About the user:\n${about}`);
+  if (style) parts.push(`How the user wants you to respond:\n${style}`);
+  return parts.join("\n\n");
+}
+
+function buildSystemInstruction(
+  userName,
+  { hasVision, projectExtras, memoryExtras, customInstructions, voiceMode, userMessage } = {}
+) {
   const currentDate = new Date().toDateString();
   const languageInstruction = buildLanguageInstruction(userMessage, voiceMode);
+  const customBlock = buildCustomInstructionsBlock(customInstructions);
 
   const voiceBlock = voiceMode
     ? `
@@ -242,6 +257,7 @@ ${IMAGE_CAPABILITIES}
 ${TOOL_INSTRUCTION}
 
 ${hasVision ? `${VISION_INSTRUCTION}\n` : ""}
+${customBlock ? `${customBlock}\n` : ""}
 ${memoryExtras ? `${memoryExtras}\n` : ""}
 ${projectExtras ? `${projectExtras}\n` : ""}
 ${voiceBlock}
@@ -298,6 +314,7 @@ export async function* streamAgentReply({
   toolContext = {},
   projectExtras = "",
   memoryExtras = "",
+  customInstructions = null,
   preferWebSearch = false,
   voiceMode = false,
   signal,
@@ -316,6 +333,7 @@ export async function* streamAgentReply({
   const systemInstruction = buildSystemInstruction(userName, {
     hasVision,
     projectExtras,
+    customInstructions,
     memoryExtras: `${memoryExtras || ""}${webSearchExtras ? `\n${webSearchExtras}` : ""}`,
     voiceMode: !!voiceMode,
     userMessage,
@@ -364,4 +382,10 @@ export async function* generateReplyStream(messages, userName = "User") {
   yield* streamPreparedContents(contents, userName);
 }
 
-export { buildSystemInstruction, IMAGE_CAPABILITIES, TOOL_INSTRUCTION, detectScriptStyle };
+export {
+  buildSystemInstruction,
+  buildCustomInstructionsBlock,
+  IMAGE_CAPABILITIES,
+  TOOL_INSTRUCTION,
+  detectScriptStyle,
+};

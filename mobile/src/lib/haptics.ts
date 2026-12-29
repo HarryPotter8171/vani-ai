@@ -1,7 +1,11 @@
 import * as Haptics from 'expo-haptics';
+import { isHapticsEnabled, setHapticsEnabledState } from './settingsHelpers';
 
-/** Graceful haptic wrappers — silently no-op on unsupported devices. */
+export { isHapticsEnabled, setHapticsEnabledState };
+
+/** Graceful haptic wrappers — silently no-op when disabled or unsupported. */
 export function hapticLight(): void {
+  if (!isHapticsEnabled()) return;
   try {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   } catch {
@@ -10,6 +14,7 @@ export function hapticLight(): void {
 }
 
 export function hapticMedium(): void {
+  if (!isHapticsEnabled()) return;
   try {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
   } catch {
@@ -18,6 +23,7 @@ export function hapticMedium(): void {
 }
 
 export function hapticSelection(): void {
+  if (!isHapticsEnabled()) return;
   try {
     void Haptics.selectionAsync().catch(() => {});
   } catch {
@@ -26,6 +32,7 @@ export function hapticSelection(): void {
 }
 
 export function hapticSuccess(): void {
+  if (!isHapticsEnabled()) return;
   try {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   } catch {

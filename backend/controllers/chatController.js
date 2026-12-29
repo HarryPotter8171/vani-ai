@@ -435,6 +435,71 @@ export const generateChatTitleForChat = async (req, res) => {
   }
 };
 
+/** GET /api/chat/media — list image attachments across the user's chats for Media Library. */
+export const getUserMedia = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const chats = await Chat.find({
+      user: userId,
+      "messages.attachments.0": { $exists: true },
+    })
+      .select("_id title updatedAt messages.role messages.attachments messages.createdAt")
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .lean();
+
+    const items = [];
+    const seen = new Set();
+    for (const chat of chats) {
+      for (const msg of chat.messages || []) {
+        for (const att of msg.attachments || []) {
+          if (!att) continue;
+          const mime = String(att.mimeType || "").toLowerCase();
+          const kind = String(att.kind || "").toLowerCase();
+          const isImage =
+            kind === "image" ||
+            mime.startsWith("image/") ||
+            /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(att.name || "");
+          if (!isImage) continue;
+          const fileId = att.fileId || att.id || null;
+          const dedupeKey = fileId || att.imageUrl;
+          if (!dedupeKey || seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+          items.push({
+            id: String(dedupeKey),
+            fileId: fileId ? String(fileId) : undefined,
+            name: att.name || "Image",
+            mimeType: att.mimeType || "image/png",
+            size: att.size || 0,
+            imageUrl: att.imageUrl || (fileId ? `/api/files/${fileId}/content` : undefined),
+            role: msg.role,
+            chatId: String(chat._id),
+            chatTitle: chat.title || "Chat",
+            createdAt: msg.createdAt || chat.updatedAt,
+          });
+        }
+      }
+    }
+
+    res.json({ items, total: items.length });
+  } catch (err) {
+    console.error("[chat/media]", err);
+    res.status(500).json({ error: "Unable to load media library" });
+  }
+};
+
+/** DELETE /api/chat — delete all chats owned by the authenticated user. */
+export const deleteAllChats = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const result = await Chat.deleteMany({ user: userId });
+    res.json({ deleted: true, deletedCount: result.deletedCount || 0 });
+  } catch (err) {
+    console.error("[chat/deleteAll]", err);
+    res.status(500).json({ error: "Unable to delete chats" });
+  }
+};
+
 export const createOrUpdateChat = async (req, res) => {
   const {
     messages,
@@ -445,9 +510,12 @@ export const createOrUpdateChat = async (req, res) => {
     preferWebSearch,
     model: requestedModel,
     voiceMode,
+    /** When true, stream normally without saving to Mongo history or memory. */
+    temporary,
     /** When true, last user turn is a hidden "continue" prompt — merge into prior assistant. */
     continueGenerating,
   } = req.body;
+  const isTemporary = temporary === true;
 
   // Smart Fallback: Agar frontend se array na aakar single message aaye, toh usko handle karo
   let formattedMessages = messages;
@@ -500,15 +568,18 @@ export const createOrUpdateChat = async (req, res) => {
   let aiReply = "";
 
   try {
-    // 1. Reuse req.user when auth already loaded _id + name; otherwise fetch.
-    let user =
-      req.user?._id != null && req.user.name != null
-        ? {
-            _id: req.user._id,
-            email: req.user.email,
-            name: req.user.name,
-          }
-        : await User.findById(req.user._id).select("_id name email");
+    // 1. Load user (including customInstructions for non-temporary chats).
+    let user = await User.findById(req.user._id)
+      .select("_id name email customInstructions memoryEnabled")
+      .lean();
+    if (!user?._id && req.user?._id != null) {
+      user = {
+        _id: req.user._id,
+        email: req.user.email,
+        name: req.user.name,
+        customInstructions: null,
+      };
+    }
     if (!user?._id) {
       send({ error: "Authentication required" });
       return;
@@ -521,14 +592,14 @@ export const createOrUpdateChat = async (req, res) => {
     // Parallelize independent TTFT work: chat ownership, hydrate, project+RAG, memory.
     const [existingChatResult, hydrated, projectBundle, memoryBuilt] =
       await Promise.all([
-        chatId
+        chatId && !isTemporary
           ? findOwnedChat(chatId, user._id, "_id model")
           : Promise.resolve(null),
         hydrateChatMessages(formattedMessages, {
           fileIds,
           ownerId: user._id,
         }),
-        projectId
+        projectId && !isTemporary
           ? (async () => {
               const projectDoc = await getProjectForUser(projectId, user._id);
               if (!projectDoc) return { error: "Project not found" };
@@ -540,20 +611,22 @@ export const createOrUpdateChat = async (req, res) => {
               return { project: projectDoc, built };
             })()
           : Promise.resolve(null),
-        Promise.race([
-          buildMemoryPromptExtras(user._id, lastUserContent, {
-            chatId: chatId || null,
-          }).catch((err) => {
-            console.warn("Memory retrieve skipped:", err.message);
-            return { extras: "", memories: [] };
-          }),
-          new Promise((resolve) =>
-            setTimeout(() => resolve({ extras: "", memories: [] }), 1200)
-          ),
-        ]),
+        isTemporary || user.memoryEnabled === false
+          ? Promise.resolve({ extras: "", memories: [] })
+          : Promise.race([
+              buildMemoryPromptExtras(user._id, lastUserContent, {
+                chatId: chatId || null,
+              }).catch((err) => {
+                console.warn("Memory retrieve skipped:", err.message);
+                return { extras: "", memories: [] };
+              }),
+              new Promise((resolve) =>
+                setTimeout(() => resolve({ extras: "", memories: [] }), 1200)
+              ),
+            ]),
       ]);
 
-    if (chatId && !existingChatResult) {
+    if (chatId && !isTemporary && !existingChatResult) {
       send({ error: "Chat not found" });
       return;
     }
@@ -651,6 +724,7 @@ export const createOrUpdateChat = async (req, res) => {
       userName: user.name,
       projectExtras,
       memoryExtras,
+      customInstructions: isTemporary ? null : user.customInstructions || null,
       preferWebSearch: !!preferWebSearch,
       voiceMode: !!voiceMode,
       model: requestedModel || undefined,
@@ -831,13 +905,19 @@ export const createOrUpdateChat = async (req, res) => {
       }
     }
 
-    // Preferred chat name → profile only. Authenticated user.name stays session/JWT-synced.
-    if (tagFilter.name) {
+    // Preferred chat name → profile only (skip in temporary mode).
+    if (!isTemporary && tagFilter.name) {
       user = await User.findByIdAndUpdate(
         user._id,
         { "profile.preferredName": tagFilter.name },
         { returnDocument: "after" }
       );
+    }
+
+    // Temporary (incognito) chats never persist to MongoDB or update memory.
+    if (isTemporary) {
+      send({ done: true, chatId: null, projectId: null, temporary: true });
+      return;
     }
 
     // 5. Chat ko save karo — attachments metadata only (no base64)

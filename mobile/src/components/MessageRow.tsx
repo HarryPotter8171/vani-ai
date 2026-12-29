@@ -243,7 +243,7 @@ export const MessageRow = React.memo(function MessageRow({
   onOpenImage: (preview: ImagePreviewItem) => void;
   onLongPressUserMessage?: (message: ChatMessage) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, fontScale } = useTheme();
   const { showToast } = useToast();
   const [copied, setCopied] = useState(false);
 
@@ -341,7 +341,17 @@ export const MessageRow = React.memo(function MessageRow({
               pressed && { opacity: 0.88 },
             ]}
           >
-            <Text selectable style={[styles.userText, { color: colors.userBubbleText }]}>
+            <Text
+              selectable
+              style={[
+                styles.userText,
+                {
+                  color: colors.userBubbleText,
+                  fontSize: 15.5 * fontScale,
+                  lineHeight: 22 * fontScale,
+                },
+              ]}
+            >
               {message.content}
             </Text>
           </Pressable>

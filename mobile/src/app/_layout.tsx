@@ -50,7 +50,9 @@ function AppNavigator() {
       <Stack.Screen name="login" options={{ animation: 'fade' }} />
       <Stack.Screen name="index" options={{ animation: 'fade' }} />
       <Stack.Screen name="research" />
+      <Stack.Screen name="library" />
       <Stack.Screen name="memory" />
+      <Stack.Screen name="personalization" />
       <Stack.Screen name="settings" />
     </Stack>
   );

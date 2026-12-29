@@ -44,6 +44,7 @@ interface ChatHistoryDrawerProps {
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onOpenChatOptions: (chat: ChatSummary) => void;
+  onOpenLibrary: () => void;
   onOpenResearch: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
@@ -64,6 +65,7 @@ export function ChatHistoryDrawer({
   onSelectChat,
   onNewChat,
   onOpenChatOptions,
+  onOpenLibrary,
   onOpenResearch,
   onOpenMemory,
   onOpenSettings,
@@ -223,6 +225,31 @@ export function ChatHistoryDrawer({
               <Ionicons name="create-outline" size={20} color={colors.text} />
             </Pressable>
           </View>
+
+          {/* Library shortcut above Chat History */}
+          <Pressable
+            onPress={() => {
+              hapticSelection();
+              onOpenChange(false);
+              onOpenLibrary();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Open media library"
+            style={({ pressed }) => [
+              styles.libraryShortcut,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.borderSubtle,
+              },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Ionicons name="images-outline" size={18} color={colors.accent} />
+            <Text style={[styles.libraryShortcutLabel, { color: colors.text }]}>
+              Library
+            </Text>
+            <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
+          </Pressable>
 
           <SectionList
             sections={sections}
@@ -458,6 +485,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  libraryShortcut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  libraryShortcutLabel: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '600',
   },
   listContent: {
     paddingHorizontal: spacing.sm,

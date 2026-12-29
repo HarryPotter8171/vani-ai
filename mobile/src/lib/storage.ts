@@ -1,8 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SECURE_STORE_KEYS, STORAGE_KEYS } from './constants';
-import type { AuthUser, ChatSummary } from '../types/api';
-import type { ThemeMode } from '../theme/colors';
+import type { AuthUser, ChatSummary, CustomInstructions } from '../types/api';
+import type { AccentId, TextSize, ThemeMode } from '../theme/colors';
+import type { SpeechSpeed, VoiceInputLanguage } from './settingsHelpers';
 
 // --- Secure token storage (never AsyncStorage for credentials) ---------------
 
@@ -63,6 +64,137 @@ export async function setThemeMode(mode: ThemeMode): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.THEME_MODE, mode);
 }
 
+export async function getAccentColor(): Promise<AccentId | null> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.ACCENT_COLOR);
+    if (
+      raw === 'violet' ||
+      raw === 'blue' ||
+      raw === 'emerald' ||
+      raw === 'amber' ||
+      raw === 'rose'
+    ) {
+      return raw;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setAccentColor(accent: AccentId): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.ACCENT_COLOR, accent);
+}
+
+export async function getTextSize(): Promise<TextSize | null> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.TEXT_SIZE);
+    if (raw === 'small' || raw === 'default' || raw === 'large') return raw;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setTextSize(size: TextSize): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.TEXT_SIZE, size);
+}
+
+async function getBooleanPref(key: string, defaultValue: boolean): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return defaultValue;
+  } catch {
+    return defaultValue;
+  }
+}
+
+async function setBooleanPref(key: string, value: boolean): Promise<void> {
+  await AsyncStorage.setItem(key, value ? 'true' : 'false');
+}
+
+export const getHapticsEnabled = () => getBooleanPref(STORAGE_KEYS.HAPTICS_ENABLED, true);
+export const setHapticsEnabled = (v: boolean) => setBooleanPref(STORAGE_KEYS.HAPTICS_ENABLED, v);
+
+export const getAutoScrollEnabled = () => getBooleanPref(STORAGE_KEYS.AUTO_SCROLL_ENABLED, true);
+export const setAutoScrollEnabled = (v: boolean) =>
+  setBooleanPref(STORAGE_KEYS.AUTO_SCROLL_ENABLED, v);
+
+export const getSendOnEnter = () => getBooleanPref(STORAGE_KEYS.SEND_ON_ENTER, false);
+export const setSendOnEnter = (v: boolean) => setBooleanPref(STORAGE_KEYS.SEND_ON_ENTER, v);
+
+export const getAutoReadReplies = () => getBooleanPref(STORAGE_KEYS.AUTO_READ_REPLIES, false);
+export const setAutoReadReplies = (v: boolean) =>
+  setBooleanPref(STORAGE_KEYS.AUTO_READ_REPLIES, v);
+
+export async function getTtsVoiceId(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(STORAGE_KEYS.TTS_VOICE_ID);
+  } catch {
+    return null;
+  }
+}
+
+export async function setTtsVoiceId(voiceId: string): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.TTS_VOICE_ID, voiceId);
+}
+
+export async function getTtsSpeed(): Promise<SpeechSpeed> {
+  try {
+    const raw = Number(await AsyncStorage.getItem(STORAGE_KEYS.TTS_SPEED));
+    if (raw === 0.85 || raw === 1 || raw === 1.15 || raw === 1.25) return raw;
+    return 1;
+  } catch {
+    return 1;
+  }
+}
+
+export async function setTtsSpeed(speed: SpeechSpeed): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.TTS_SPEED, String(speed));
+}
+
+export async function getVoiceLanguage(): Promise<VoiceInputLanguage> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.VOICE_LANGUAGE);
+    if (raw === 'auto' || raw === 'hinglish' || raw === 'hi' || raw === 'en') return raw;
+    return 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export async function setVoiceLanguage(lang: VoiceInputLanguage): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.VOICE_LANGUAGE, lang);
+}
+
+export async function getCachedCustomInstructions(): Promise<CustomInstructions> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_INSTRUCTIONS);
+    if (!raw) return { enabled: false, aboutUser: '', responseStyle: '' };
+    const parsed = JSON.parse(raw) as Partial<CustomInstructions>;
+    return {
+      enabled: parsed.enabled === true,
+      aboutUser: typeof parsed.aboutUser === 'string' ? parsed.aboutUser : '',
+      responseStyle: typeof parsed.responseStyle === 'string' ? parsed.responseStyle : '',
+    };
+  } catch {
+    return { enabled: false, aboutUser: '', responseStyle: '' };
+  }
+}
+
+export async function setCachedCustomInstructions(
+  ci: CustomInstructions
+): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.CUSTOM_INSTRUCTIONS, JSON.stringify(ci));
+}
+
+export const getCachedMemoryEnabled = () =>
+  getBooleanPref(STORAGE_KEYS.MEMORY_ENABLED_CACHE, true);
+export const setCachedMemoryEnabled = (v: boolean) =>
+  setBooleanPref(STORAGE_KEYS.MEMORY_ENABLED_CACHE, v);
+
 export async function getCachedChatList(): Promise<ChatSummary[]> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.CHAT_LIST_CACHE);
@@ -107,6 +239,15 @@ export async function setApiBaseUrlOverride(url: string | null): Promise<void> {
     return;
   }
   await AsyncStorage.setItem(STORAGE_KEYS.API_BASE_URL_OVERRIDE, url);
+}
+
+/** Clear cached chats/metadata without signing the user out. */
+export async function clearLocalMetadataCache(): Promise<void> {
+  await Promise.all([
+    AsyncStorage.removeItem(STORAGE_KEYS.CHAT_LIST_CACHE),
+    AsyncStorage.removeItem(STORAGE_KEYS.CUSTOM_INSTRUCTIONS),
+    AsyncStorage.removeItem(STORAGE_KEYS.MEMORY_ENABLED_CACHE),
+  ]);
 }
 
 export async function clearSessionStorage(): Promise<void> {
