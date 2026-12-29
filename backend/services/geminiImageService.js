@@ -15,6 +15,7 @@
 
 import { Modality } from "@google/genai";
 import { IMAGE_MODEL, getGeminiClient } from "./geminiClient.js";
+import { isBillingOrPermissionError } from "./openRouterHelper.js";
 import { prepareEditSourceImage } from "./image/prepareEditSource.js";
 
 function extractGenerateContentImage(response, { failureNoun }) {
@@ -65,22 +66,35 @@ export async function generateImage({ prompt, aspectRatio } = {}) {
     IMAGE_MODEL
   );
 
-  const response = await getGeminiClient().models.generateContent({
-    model: IMAGE_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Generate an image for this request.${aspectHint}\n\n${text}`,
-          },
-        ],
+  let response;
+  try {
+    response = await getGeminiClient().models.generateContent({
+      model: IMAGE_MODEL,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `Generate an image for this request.${aspectHint}\n\n${text}`,
+            },
+          ],
+        },
+      ],
+      config: {
+        responseModalities: [Modality.TEXT, Modality.IMAGE],
       },
-    ],
-    config: {
-      responseModalities: [Modality.TEXT, Modality.IMAGE],
-    },
-  });
+    });
+  } catch (err) {
+    console.error("[image_trace] mode=Generate failed:", err?.message || err);
+    return {
+      ok: false,
+      error: isBillingOrPermissionError(err)
+        ? "Image generation is temporarily unavailable right now."
+        : "The image generation service is temporarily unavailable.",
+      prompt: text,
+      mode: "Generate",
+    };
+  }
 
   const extracted = extractGenerateContentImage(response, {
     failureNoun: "generation",
@@ -239,7 +253,21 @@ export async function editImage({ instruction, imageParts = [] } = {}) {
 
   // Official Gemini edit pattern (Node sample): image inlineData first, then text.
   // NEVER call generateImage() here — that path is text-only and drops source bytes.
-  const response = await getGeminiClient().models.generateContent(geminiPayload);
+  let response;
+  try {
+    response = await getGeminiClient().models.generateContent(geminiPayload);
+  } catch (err) {
+    console.error("[image_trace] mode=Edit failed:", err?.message || err);
+    return {
+      ok: false,
+      error: isBillingOrPermissionError(err)
+        ? "Image editing is temporarily unavailable right now."
+        : "The image editing service is temporarily unavailable.",
+      instruction: change,
+      mode: "Edit",
+      model: IMAGE_MODEL,
+    };
+  }
 
   const extracted = extractGenerateContentImage(response, {
     failureNoun: "edit",

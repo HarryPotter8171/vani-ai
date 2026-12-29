@@ -1,4 +1,8 @@
 import { CHAT_MODEL, getGeminiClient } from "../geminiClient.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+} from "../openRouterHelper.js";
 import { normalizeCategory } from "./validate.js";
 
 function parseJsonPayload(raw) {
@@ -320,16 +324,26 @@ ${ask
 
   let parsed = null;
   try {
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { temperature: 0.1, maxOutputTokens: 700 },
-    });
+    let raw = "";
+    if (hasOpenRouterKey()) {
+      raw = await generateOpenRouterText({
+        prompt,
+        temperature: 0.1,
+        maxTokens: 700,
+        json: true,
+      });
+    } else {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { temperature: 0.1, maxOutputTokens: 700 },
+      });
 
-    const raw =
-      response?.text ||
-      response?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join("") ||
-      "";
+      raw =
+        response?.text ||
+        response?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join("") ||
+        "";
+    }
     parsed = parseJsonPayload(raw);
   } catch {
     parsed = null;

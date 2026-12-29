@@ -3,6 +3,11 @@
  */
 
 import { CHAT_MODEL, getGeminiClient } from "../geminiClient.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+  streamOpenRouterText,
+} from "../openRouterHelper.js";
 import { VANI_IDENTITY_LOCK } from "../identity.js";
 import {
   createIdentityStreamGuard,
@@ -100,18 +105,35 @@ ${sourceBlock || "(no sources)"}`;
   };
 
   try {
-    const stream = await getGeminiClient().models.generateContentStream({
-      model: CHAT_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { abortSignal: signal },
-    });
+    if (hasOpenRouterKey()) {
+      const streamed = await streamOpenRouterText({
+        prompt,
+        temperature: 0.25,
+        maxTokens: 4096,
+        signal,
+        onDelta: (delta) => {
+          report += delta;
+          emitSanitized(delta);
+        },
+      });
+      if (!report && streamed) {
+        report = streamed;
+        emitSanitized(streamed, true);
+      }
+    } else {
+      const stream = await getGeminiClient().models.generateContentStream({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { abortSignal: signal },
+      });
 
-    for await (const chunk of stream) {
-      if (signal?.aborted) break;
-      const text = chunk.text;
-      if (text) {
-        report += text;
-        emitSanitized(text);
+      for await (const chunk of stream) {
+        if (signal?.aborted) break;
+        const text = chunk.text;
+        if (text) {
+          report += text;
+          emitSanitized(text);
+        }
       }
     }
     const trailing = identityGuard.flush();
@@ -119,12 +141,21 @@ ${sourceBlock || "(no sources)"}`;
   } catch (err) {
     if (signal?.aborted) throw err;
     // Non-streaming fallback
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { abortSignal: signal },
-    });
-    report = response.text || "";
+    if (hasOpenRouterKey()) {
+      report = await generateOpenRouterText({
+        prompt,
+        temperature: 0.25,
+        maxTokens: 4096,
+        signal,
+      }).catch(() => "");
+    } else {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { abortSignal: signal },
+      });
+      report = response.text || "";
+    }
     if (report) emitSanitized(report, true);
   }
 

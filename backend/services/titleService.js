@@ -1,5 +1,9 @@
 import { CHAT_MODEL, getGeminiClient } from "./geminiClient.js";
 import { sanitizeIdentityResponse } from "./identity/IdentityGuard.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+} from "./openRouterHelper.js";
 
 export const DEFAULT_CHAT_TITLE = "New Chat";
 
@@ -45,30 +49,33 @@ export async function generateChatTitle(userMessage) {
   const source = String(userMessage || "").trim();
   if (!source) return DEFAULT_CHAT_TITLE;
 
-  try {
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text:
-                "Generate a short, descriptive chat title (3 to 6 words) that summarizes the topic of the " +
-                "message below. Respond with ONLY the title as plain text — no quotes, no markdown, no " +
-                "trailing punctuation, no explanation.\n\n" +
-                `Message: """${source.slice(0, MAX_SOURCE_CHARS)}"""`,
-            },
-          ],
-        },
-      ],
-      config: {
-        temperature: 0.3,
-        maxOutputTokens: 20,
-      },
-    });
+  const prompt =
+    "Generate a short, descriptive chat title (3 to 6 words) that summarizes the topic of the " +
+    "message below. Respond with ONLY the title as plain text — no quotes, no markdown, no " +
+    "trailing punctuation, no explanation.\n\n" +
+    `Message: """${source.slice(0, MAX_SOURCE_CHARS)}"""`;
 
-    const title = sanitizeTitle(sanitizeIdentityResponse(response.text || "", ""));
+  try {
+    let rawText = "";
+    if (hasOpenRouterKey()) {
+      rawText = await generateOpenRouterText({
+        prompt,
+        temperature: 0.3,
+        maxTokens: 24,
+      });
+    } else {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          temperature: 0.3,
+          maxOutputTokens: 20,
+        },
+      });
+      rawText = response.text || "";
+    }
+
+    const title = sanitizeTitle(sanitizeIdentityResponse(rawText, ""));
     return title || fallbackTitle(source);
   } catch (err) {
     console.error("Title generation failed, using fallback:", err.message || err);

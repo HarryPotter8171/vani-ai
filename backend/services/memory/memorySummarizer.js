@@ -1,4 +1,8 @@
 import { CHAT_MODEL, getGeminiClient } from "../geminiClient.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+} from "../openRouterHelper.js";
 import Chat from "../../models/Chat.js";
 import { sanitizeIdentityResponse } from "../identity/IdentityGuard.js";
 import { createMemory, isMemoryEnabled } from "./memoryService.js";
@@ -75,21 +79,27 @@ export async function extractMemoriesFromTranscript(transcript) {
   }
 
   try {
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: `${EXTRACT_PROMPT}\n\nConversation:\n"""${source}"""` }],
-        },
-      ],
-      config: { temperature: 0.2, maxOutputTokens: 1024 },
-    });
+    const prompt = `${EXTRACT_PROMPT}\n\nConversation:\n"""${source}"""`;
+    let raw = "";
+    if (hasOpenRouterKey()) {
+      raw = await generateOpenRouterText({
+        prompt,
+        temperature: 0.2,
+        maxTokens: 1024,
+        json: true,
+      });
+    } else {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { temperature: 0.2, maxOutputTokens: 1024 },
+      });
 
-    const raw =
-      response?.text ||
-      response?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join("") ||
-      "";
+      raw =
+        response?.text ||
+        response?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join("") ||
+        "";
+    }
     const parsed = parseJsonPayload(raw);
     if (!parsed || !Array.isArray(parsed.memories)) {
       return { memories: [], summary: "" };

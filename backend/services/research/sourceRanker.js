@@ -3,6 +3,10 @@
  */
 
 import { CHAT_MODEL, getGeminiClient } from "../geminiClient.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+} from "../openRouterHelper.js";
 import { RESEARCH_CONFIG } from "./config.js";
 
 const AUTHORITY_HOSTS = [
@@ -157,15 +161,27 @@ Sources:
 ${briefs}`;
 
   try {
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        responseMimeType: "application/json",
-        abortSignal: signal,
-      },
-    });
-    const parsed = JSON.parse(extractJson(response.text || "{}"));
+    let raw = "{}";
+    if (hasOpenRouterKey()) {
+      raw = await generateOpenRouterText({
+        prompt,
+        temperature: 0.1,
+        maxTokens: 800,
+        json: true,
+        signal,
+      });
+    } else {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          responseMimeType: "application/json",
+          abortSignal: signal,
+        },
+      });
+      raw = response.text || "{}";
+    }
+    const parsed = JSON.parse(extractJson(raw));
     const contradictions = Array.isArray(parsed.contradictions)
       ? parsed.contradictions.slice(0, 6).map((c) => ({
           claim: String(c.claim || "").slice(0, 300),

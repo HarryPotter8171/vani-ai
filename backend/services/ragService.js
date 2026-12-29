@@ -5,6 +5,11 @@ import { parseAttachment } from "./fileParseService.js";
 import { chunkText } from "./chunkingService.js";
 import { cosineSimilarity, embedQuery, embedTexts, EMBEDDING_MODEL } from "./embeddingService.js";
 import { CHAT_MODEL, getGeminiClient } from "./geminiClient.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+  isBillingOrPermissionError,
+} from "./openRouterHelper.js";
 
 const MAX_EXTRACTED_STORE = 200_000;
 
@@ -13,23 +18,40 @@ async function extractTextForIndexing(attachment) {
 
   if (parsed.text?.trim()) return parsed.text.trim();
 
-  // PDFs / images: ask Gemini Vision to extract readable text for the KB.
+  // PDFs / images: extract readable text for the KB via OpenRouter vision (for images)
+  // or direct Gemini when OpenRouter is not configured.
   if (parsed.inlinePart) {
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: "Extract all readable text from this file for a knowledge base. Preserve headings, lists, and tables as plain text. Return only the extracted content.",
-            },
-            parsed.inlinePart,
-          ],
-        },
-      ],
-    });
-    return (response.text || "").trim();
+    const promptText =
+      "Extract all readable text from this file for a knowledge base. Preserve headings, lists, and tables as plain text. Return only the extracted content.";
+    const inlineMime = parsed.inlinePart?.inlineData?.mimeType || "";
+    const inlineData = parsed.inlinePart?.inlineData?.data || "";
+    if (hasOpenRouterKey() && inlineMime.startsWith("image/") && inlineData) {
+      return generateOpenRouterText({
+        prompt: promptText,
+        imageDataUri: `data:${inlineMime};base64,${inlineData}`,
+        temperature: 0.1,
+        maxTokens: 2048,
+      });
+    }
+    try {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: promptText }, parsed.inlinePart],
+          },
+        ],
+      });
+      return (response.text || "").trim();
+    } catch (err) {
+      if (isBillingOrPermissionError(err)) {
+        throw new Error(
+          "Document OCR extraction is temporarily unavailable right now."
+        );
+      }
+      throw err;
+    }
   }
 
   return "";

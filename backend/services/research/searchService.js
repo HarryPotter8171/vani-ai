@@ -4,6 +4,7 @@
  */
 
 import { CHAT_MODEL, getGeminiClient } from "../geminiClient.js";
+import { hasOpenRouterKey } from "../openRouterHelper.js";
 import { RESEARCH_CONFIG } from "./config.js";
 import { searchCache } from "./cache.js";
 import { createTimeoutSignal, withRetry } from "./urlSafety.js";
@@ -140,6 +141,8 @@ async function searchTavily(query, signal) {
 }
 
 async function searchGeminiGrounding(query, signal) {
+  // Skip direct Vertex grounding when OpenRouter is primary so we don't stall on unbilled 403s.
+  if (hasOpenRouterKey()) return [];
   return withRetry(
     async () => {
       const response = await getGeminiClient().models.generateContent({

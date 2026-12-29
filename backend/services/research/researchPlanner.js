@@ -3,6 +3,10 @@
  */
 
 import { CHAT_MODEL, getGeminiClient } from "../geminiClient.js";
+import {
+  generateOpenRouterText,
+  hasOpenRouterKey,
+} from "../openRouterHelper.js";
 import { VANI_IDENTITY_LOCK } from "../identity.js";
 import { RESEARCH_CONFIG } from "./config.js";
 
@@ -42,16 +46,27 @@ User question:
 ${trimmed}`;
 
   try {
-    const response = await getGeminiClient().models.generateContent({
-      model: CHAT_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        responseMimeType: "application/json",
-        abortSignal: signal,
-      },
-    });
+    let text = "";
+    if (hasOpenRouterKey()) {
+      text = await generateOpenRouterText({
+        prompt,
+        temperature: 0.2,
+        maxTokens: 1024,
+        json: true,
+        signal,
+      });
+    } else {
+      const response = await getGeminiClient().models.generateContent({
+        model: CHAT_MODEL,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          responseMimeType: "application/json",
+          abortSignal: signal,
+        },
+      });
+      text = response.text || "";
+    }
 
-    const text = response.text || "";
     const parsed = JSON.parse(extractJson(text));
     return normalizePlan(parsed, trimmed);
   } catch (err) {

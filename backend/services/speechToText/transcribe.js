@@ -1,5 +1,44 @@
 import { getGeminiClient } from "../geminiClient.js";
+import { isBillingOrPermissionError } from "../openRouterHelper.js";
 import { STT_MODEL, STT_SYSTEM_PROMPT } from "./config.js";
+
+async function transcribeViaWhisper({ endpoint, apiKey, model, buffer, mimeType, languageHint }) {
+  const ext = mimeType.includes("mp4") || mimeType.includes("m4a")
+    ? "m4a"
+    : mimeType.includes("wav")
+      ? "wav"
+      : mimeType.includes("ogg")
+        ? "ogg"
+        : mimeType.includes("mpeg") || mimeType.includes("mp3")
+          ? "mp3"
+          : "webm";
+  const form = new FormData();
+  form.append("file", new Blob([buffer], { type: mimeType }), `audio.${ext}`);
+  form.append("model", model);
+  if (languageHint === "hi" || languageHint === "en") {
+    form.append("language", languageHint);
+  }
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+  });
+  if (!res.ok) {
+    const err = new Error(`Whisper transcription failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  const data = await res.json();
+  const transcript = String(data?.text || "").trim();
+  return {
+    transcript,
+    language: languageHint && languageHint !== "auto" ? normalizeLanguage(languageHint) : detectLanguageHint(transcript),
+    confidence: transcript ? 0.9 : 0,
+    model,
+    mimeType,
+    bytes: buffer.length,
+  };
+}
 
 /**
  * Normalize Gemini text into a structured STT result.
@@ -89,30 +128,67 @@ export async function transcribeAudio({ buffer, mimeType, languageHint }) {
   const base64 = buffer.toString("base64");
   const mime = (mimeType || "audio/webm").split(";")[0].trim() || "audio/webm";
 
+  const groqKey = String(process.env.GROQ_API_KEY || "").trim();
+  if (groqKey) {
+    return transcribeViaWhisper({
+      endpoint: "https://api.groq.com/openai/v1/audio/transcriptions",
+      apiKey: groqKey,
+      model: "whisper-large-v3-turbo",
+      buffer,
+      mimeType: mime,
+      languageHint,
+    });
+  }
+
+  const openaiKey = String(process.env.OPENAI_API_KEY || "").trim();
+  if (openaiKey) {
+    return transcribeViaWhisper({
+      endpoint: "https://api.openai.com/v1/audio/transcriptions",
+      apiKey: openaiKey,
+      model: "whisper-1",
+      buffer,
+      mimeType: mime,
+      languageHint,
+    });
+  }
+
   const hint =
     languageHint && languageHint !== "auto"
       ? `\nPreferred language hint: ${languageHint}.`
       : "\nAuto-detect Hindi, English, or Hinglish.";
 
-  const ai = getGeminiClient();
-  const response = await ai.models.generateContent({
-    model: STT_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { inlineData: { mimeType: mime, data: base64 } },
-          {
-            text: `${STT_SYSTEM_PROMPT}${hint}`,
-          },
-        ],
+  let response;
+  try {
+    const ai = getGeminiClient();
+    response = await ai.models.generateContent({
+      model: STT_MODEL,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: { mimeType: mime, data: base64 } },
+            {
+              text: `${STT_SYSTEM_PROMPT}${hint}`,
+            },
+          ],
+        },
+      ],
+      config: {
+        temperature: 0.1,
+        maxOutputTokens: 2048,
       },
-    ],
-    config: {
-      temperature: 0.1,
-      maxOutputTokens: 2048,
-    },
-  });
+    });
+  } catch (err) {
+    if (isBillingOrPermissionError(err)) {
+      const friendly = new Error(
+        "Voice transcription is temporarily unavailable. Please try typing your message."
+      );
+      friendly.status = 503;
+      friendly.code = "STT_UNAVAILABLE";
+      throw friendly;
+    }
+    throw err;
+  }
 
   const raw =
     response?.text ||
