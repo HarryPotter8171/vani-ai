@@ -31,6 +31,9 @@ const IMAGE_TOOLS = new Set(["image_generation", "image_edit"]);
 
 /** True when the resolved route should use the legacy Gemini-native loop. */
 function shouldUseNativeGemini(model, projectModel, chatModel, planId = null) {
+  // Unified OpenRouter mode always runs through multiProviderAgent.
+  if (String(process.env.OPENROUTER_API_KEY || "").trim()) return false;
+
   // Explicit non-gemini / auto → multi-provider path.
   const explicit = model || chatModel || projectModel;
   if (explicit === "auto") return false;

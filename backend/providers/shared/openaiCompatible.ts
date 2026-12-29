@@ -162,7 +162,12 @@ export function createOpenAICompatibleProvider(
             : {}),
         });
       } catch (err) {
-        console.error(`[provider:${cfg.id}] stream failed:`, err);
+        const meta = err as { status?: number; code?: string; message?: string };
+        console.error(`[provider:${cfg.id}] stream failed:`, {
+          status: meta?.status,
+          code: meta?.code,
+          message: meta?.message || String(err),
+        });
         yield {
           type: "error",
           error: "We couldn't generate a response. Please try again.",
@@ -177,58 +182,74 @@ export function createOpenAICompatibleProvider(
         { id: string; name: string; args: string }
       >();
 
-      for await (const chunk of stream) {
-        if (req.signal && "aborted" in req.signal && req.signal.aborted) return;
+      try {
+        for await (const chunk of stream) {
+          if (req.signal && "aborted" in req.signal && req.signal.aborted) return;
 
-        const choice = chunk.choices?.[0];
-        const delta = choice?.delta;
+          const choice = chunk.choices?.[0];
+          const delta = choice?.delta;
 
-        if (delta?.content) {
-          yield { type: "delta", text: delta.content };
-        }
-
-        if (Array.isArray(delta?.tool_calls)) {
-          for (const tc of delta.tool_calls) {
-            const idx = tc.index ?? 0;
-            const prev = toolBuf.get(idx) || { id: "", name: "", args: "" };
-            if (tc.id) prev.id = tc.id;
-            if (tc.function?.name) prev.name += tc.function.name;
-            if (tc.function?.arguments) prev.args += tc.function.arguments;
-            toolBuf.set(idx, prev);
+          if (delta?.content) {
+            yield { type: "delta", text: delta.content };
           }
-        }
 
-        if (chunk.usage) {
-          yield {
-            type: "usage",
-            usage: {
-              inputTokens: chunk.usage.prompt_tokens || 0,
-              outputTokens: chunk.usage.completion_tokens || 0,
-              totalTokens: chunk.usage.total_tokens || 0,
-            },
-          };
-        }
-
-        if (choice?.finish_reason === "tool_calls" || toolBuf.size) {
-          // Emit completed tool calls once the stream signals finish or ends.
-          if (choice?.finish_reason === "tool_calls") {
-            for (const [, tc] of toolBuf) {
-              let args: Record<string, unknown> = {};
-              try {
-                args = tc.args ? JSON.parse(tc.args) : {};
-              } catch {
-                args = {};
-              }
-              yield {
-                type: "tool_call",
-                id: tc.id || tc.name,
-                name: tc.name,
-                args,
-              };
+          if (Array.isArray(delta?.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const idx = tc.index ?? 0;
+              const prev = toolBuf.get(idx) || { id: "", name: "", args: "" };
+              if (tc.id) prev.id = tc.id;
+              if (tc.function?.name) prev.name += tc.function.name;
+              if (tc.function?.arguments) prev.args += tc.function.arguments;
+              toolBuf.set(idx, prev);
             }
-            toolBuf.clear();
+          }
+
+          if (chunk.usage) {
+            yield {
+              type: "usage",
+              usage: {
+                inputTokens: chunk.usage.prompt_tokens || 0,
+                outputTokens: chunk.usage.completion_tokens || 0,
+                totalTokens: chunk.usage.total_tokens || 0,
+              },
+            };
+          }
+
+          if (choice?.finish_reason === "tool_calls" || toolBuf.size) {
+            // Emit completed tool calls once the stream signals finish or ends.
+            if (choice?.finish_reason === "tool_calls") {
+              for (const [, tc] of toolBuf) {
+                let args: Record<string, unknown> = {};
+                try {
+                  args = tc.args ? JSON.parse(tc.args) : {};
+                } catch {
+                  args = {};
+                }
+                yield {
+                  type: "tool_call",
+                  id: tc.id || tc.name,
+                  name: tc.name,
+                  args,
+                };
+              }
+              toolBuf.clear();
+            }
           }
         }
+      } catch (err) {
+        if (req.signal && "aborted" in req.signal && req.signal.aborted) return;
+        const meta = err as { status?: number; code?: string; message?: string };
+        console.error(`[provider:${cfg.id}] stream interrupted:`, {
+          status: meta?.status,
+          code: meta?.code,
+          message: meta?.message || String(err),
+        });
+        yield {
+          type: "error",
+          error: "We couldn't generate a response. Please try again.",
+          retryable: true,
+        };
+        return;
       }
 
       // Flush any remaining tool buffers (some providers omit finish_reason).

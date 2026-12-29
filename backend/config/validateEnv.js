@@ -23,6 +23,10 @@ const WEAK_SECRET_PATTERNS = [
   /^example$/i,
 ];
 
+function hasOpenRouterKey() {
+  return Boolean(String(process.env.OPENROUTER_API_KEY || "").trim());
+}
+
 function isWeakSecret(value) {
   const v = String(value || "");
   if (v.length < MIN_SECRET_LENGTH) return true;
@@ -83,20 +87,23 @@ const RULES = [
     hint: "MONGODB_URI must be a valid mongodb:// or mongodb+srv:// URI. Percent-encode special characters in the password. Fix malformed strings before boot.",
   },
   {
-    name: "Gemini auth (GEMINI_API_KEY / GOOGLE_API_KEY or Vertex GOOGLE_CLOUD_PROJECT + GOOGLE_CLOUD_LOCATION)",
+    name: "Gemini auth (OPENROUTER_API_KEY, GEMINI_API_KEY / GOOGLE_API_KEY, or Vertex GOOGLE_CLOUD_PROJECT + GOOGLE_CLOUD_LOCATION)",
     check: () => {
+      if (hasOpenRouterKey()) return true;
       const mode = resolveGeminiAuthMode();
       if (mode === "api-key") return hasGeminiApiKey();
       return hasVertexConfig();
     },
-    hint: "Set GEMINI_API_KEY (or GOOGLE_API_KEY) for Gemini API-key auth, or set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION for Vertex AI. If GOOGLE_GENAI_USE_VERTEXAI=true, Vertex project and location are required; if false, an API key is required.",
+    hint: "Set OPENROUTER_API_KEY (unified Gemini/Claude/GPT routing), GEMINI_API_KEY (or GOOGLE_API_KEY) for Gemini API-key auth, or GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION for Vertex AI.",
   },
   {
     // Optional: GCP workload identity / attached service accounts (Cloud
     // Run, GKE, Compute Engine) authenticate via ambient credentials with no
-    // key file at all. Only validated when using Vertex AI and a path was set.
+    // key file at all. Only validated when using Vertex AI without OpenRouter
+    // and a path was set.
     name: "GOOGLE_APPLICATION_CREDENTIALS",
     check: () => {
+      if (hasOpenRouterKey()) return true;
       if (resolveGeminiAuthMode() === "api-key") return true;
       const p = process.env.GOOGLE_APPLICATION_CREDENTIALS;
       if (!p) return true;

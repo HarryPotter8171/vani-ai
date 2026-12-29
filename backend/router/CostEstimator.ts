@@ -19,6 +19,13 @@ const RATES: Record<string, { input: number; output: number }> = {
   "anthropic/claude-sonnet-4-0": { input: 3, output: 15 },
   "anthropic/claude-haiku-4-5": { input: 1, output: 5 },
   "anthropic/claude-opus-4-5": { input: 15, output: 75 },
+  // OpenRouter
+  "openrouter/google/gemini-2.5-flash": { input: 0.15, output: 0.6 },
+  "openrouter/google/gemini-2.5-pro": { input: 1.25, output: 10 },
+  "openrouter/anthropic/claude-sonnet-4": { input: 3, output: 15 },
+  "openrouter/openai/gpt-4o": { input: 2.5, output: 10 },
+  "openrouter/openai/gpt-4o-mini": { input: 0.15, output: 0.6 },
+  "openrouter/meta-llama/llama-3.3-70b-instruct": { input: 0.13, output: 0.4 },
   // Groq (very cheap / often free-tier)
   "groq/llama-3.3-70b-versatile": { input: 0.59, output: 0.79 },
   "groq/llama-3.1-8b-instant": { input: 0.05, output: 0.08 },

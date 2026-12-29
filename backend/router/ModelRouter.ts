@@ -22,6 +22,37 @@ import { recordModelMetrics } from "./metricsStore.ts";
 const PRIORITY_MODEL_KEY =
   process.env.VANI_PRIORITY_MODEL || "gemini/gemini-2.5-pro";
 
+const OPENROUTER_DEFAULT_KEY = "openrouter/google/gemini-2.5-flash";
+const OPENROUTER_REASONING_KEY = "openrouter/google/gemini-2.5-pro";
+const OPENROUTER_CODING_KEY = "openrouter/anthropic/claude-sonnet-4";
+const OPENROUTER_CREATIVE_KEY = "openrouter/openai/gpt-4o";
+
+const OPENROUTER_LEGACY_MODEL_MAP: Record<string, string> = {
+  gemini: OPENROUTER_DEFAULT_KEY,
+  "gemini/gemini-2.5-flash": OPENROUTER_DEFAULT_KEY,
+  "gemini/gemini-3.1-flash-lite": OPENROUTER_DEFAULT_KEY,
+  "gemini/gemini-2.5-pro": OPENROUTER_REASONING_KEY,
+  "gemini/gemini-2.0-flash": OPENROUTER_DEFAULT_KEY,
+  "gemini-2.5-flash": OPENROUTER_DEFAULT_KEY,
+  "gemini-2.5-pro": OPENROUTER_REASONING_KEY,
+  "gemini-2.0-flash": OPENROUTER_DEFAULT_KEY,
+  "anthropic/claude-sonnet-4": OPENROUTER_CODING_KEY,
+  "anthropic/claude-sonnet-4-0": OPENROUTER_CODING_KEY,
+  "anthropic/claude-sonnet-4-5": OPENROUTER_CODING_KEY,
+  "openai/gpt-4o": OPENROUTER_CREATIVE_KEY,
+  "openai/gpt-4o-mini": "openrouter/openai/gpt-4o-mini",
+  "openai/gpt-4.1": OPENROUTER_CREATIVE_KEY,
+};
+
+function isOpenRouterActive(): boolean {
+  return Boolean(String(process.env.OPENROUTER_API_KEY || "").trim());
+}
+
+function openRouterUpstreamFamily(model: ModelInfo): string {
+  const slash = model.id.indexOf("/");
+  return slash > 0 ? model.id.slice(0, slash) : model.id;
+}
+
 export interface RouteDecision {
   model: ModelInfo;
   reason: string;
@@ -68,18 +99,24 @@ export class ModelRouter {
    * Priority: request model → chat model → project model → auto/env default.
    */
   resolve(req: RouteRequest = {}): RouteDecision {
-    const explicit =
+    const openRouterActive = isOpenRouterActive();
+    const rawExplicit =
       req.model ||
       (req.chatModel && req.chatModel !== "gemini" ? req.chatModel : null) ||
       (req.projectModel && req.projectModel !== "gemini"
         ? req.projectModel
         : null);
 
+    const explicit =
+      openRouterActive && rawExplicit
+        ? this.remapForOpenRouter(rawExplicit)
+        : rawExplicit;
+
     const wantsAuto =
       explicit === "auto" ||
       (!explicit && process.env.VANI_AUTO_ROUTE === "true");
 
-    if (explicit && explicit !== "auto") {
+    if (explicit && explicit !== "auto" && !(openRouterActive && explicit === "gemini")) {
       const model = this.registry.resolveModelKey(explicit);
       if (model?.enabled) {
         return {
@@ -107,14 +144,40 @@ export class ModelRouter {
       priorityEnabled &&
       (!explicit || explicit === "gemini" || explicit === "auto")
     ) {
+      const priorityKey = openRouterActive
+        ? process.env.VANI_PRIORITY_MODEL || OPENROUTER_REASONING_KEY
+        : PRIORITY_MODEL_KEY;
       const priority =
-        this.registry.resolveModelKey(PRIORITY_MODEL_KEY) ||
-        this.registry.resolveModelKey("gemini/gemini-2.5-pro");
+        this.registry.resolveModelKey(priorityKey) ||
+        this.registry.resolveModelKey(
+          openRouterActive ? OPENROUTER_REASONING_KEY : "gemini/gemini-2.5-pro"
+        );
       if (priority?.enabled) {
         return {
           model: priority,
           reason: "priority_plan",
           fallbacks: this.buildFallbacks(priority, req),
+        };
+      }
+    }
+
+    // Unified OpenRouter mode: default to Gemini 2.5 Flash via OpenRouter so
+    // unbilled direct Vertex / dead direct keys are never hit.
+    if (
+      openRouterActive &&
+      (!explicit || explicit === "gemini" || explicit === "auto")
+    ) {
+      const openRouterDefault = this.registry.resolveModelKey(
+        OPENROUTER_DEFAULT_KEY
+      );
+      if (openRouterDefault?.enabled) {
+        return {
+          model: openRouterDefault,
+          reason:
+            explicit === "auto"
+              ? "auto_default_openrouter"
+              : "default_openrouter",
+          fallbacks: this.buildFallbacks(openRouterDefault, req),
         };
       }
     }
@@ -131,15 +194,18 @@ export class ModelRouter {
       }
     }
 
-    // Absolute fallback — env chat model / gemini flash.
+    // Absolute fallback — env chat model / gemini flash / first configured.
     const fallback =
+      (openRouterActive
+        ? this.registry.resolveModelKey(OPENROUTER_DEFAULT_KEY)
+        : null) ||
       this.registry.resolveModelKey(`gemini/${CHAT_MODEL}`) ||
       this.registry.resolveModelKey("gemini") ||
       this.registry.listModels({ configuredOnly: true })[0];
 
     if (!fallback) {
       throw new Error(
-        "No AI providers are configured. Set GOOGLE_CLOUD_* or another provider API key."
+        "No AI providers are configured. Set OPENROUTER_API_KEY, GOOGLE_CLOUD_*, or another provider API key."
       );
     }
 
@@ -150,8 +216,69 @@ export class ModelRouter {
     };
   }
 
+  private remapForOpenRouter(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === "auto" || trimmed.startsWith("openrouter/")) {
+      return trimmed;
+    }
+    if (
+      trimmed === "gemini" ||
+      trimmed.startsWith("gemini/") ||
+      trimmed.startsWith("gemini-")
+    ) {
+      return OPENROUTER_LEGACY_MODEL_MAP[trimmed] || OPENROUTER_DEFAULT_KEY;
+    }
+    const mapped = OPENROUTER_LEGACY_MODEL_MAP[trimmed];
+    if (mapped) {
+      const slash = trimmed.indexOf("/");
+      const directProvider =
+        slash > 0 ? (trimmed.slice(0, slash) as ProviderId) : null;
+      const directAdapter = directProvider
+        ? this.registry.get(directProvider)
+        : null;
+      if (!directAdapter?.isConfigured()) {
+        return mapped;
+      }
+    }
+    return trimmed;
+  }
+
   /** Heuristic routing by prompt intent + required capabilities. */
   autoRoute(req: RouteRequest): RouteDecision | null {
+    const openRouterActive = isOpenRouterActive();
+    const intent = this.detectIntent(req.userMessage || "");
+
+    if (openRouterActive) {
+      if (intent === "offline") {
+        const ollama = this.registry
+          .listModels({ configuredOnly: true })
+          .find((m) => m.provider === "ollama");
+        if (ollama) {
+          return {
+            model: ollama,
+            reason: "auto:offline",
+            fallbacks: this.buildFallbacks(ollama, req),
+          };
+        }
+      }
+      const targetKey =
+        intent === "coding"
+          ? OPENROUTER_CODING_KEY
+          : intent === "reasoning"
+            ? OPENROUTER_REASONING_KEY
+            : intent === "creative"
+              ? OPENROUTER_CREATIVE_KEY
+              : OPENROUTER_DEFAULT_KEY;
+      const target = this.registry.resolveModelKey(targetKey);
+      if (target?.enabled) {
+        return {
+          model: target,
+          reason: `auto:${intent || "general"}`,
+          fallbacks: this.buildFallbacks(target, req),
+        };
+      }
+    }
+
     const needed = this.detectCapabilities(req);
     const candidates = this.registry
       .listModels({ configuredOnly: true })
@@ -162,7 +289,6 @@ export class ModelRouter {
     if (!candidates.length) return null;
 
     // Intent-specific preferred providers (examples from the brief).
-    const intent = this.detectIntent(req.userMessage || "");
     const preferredProvider = intentPreferredProvider(intent);
     if (preferredProvider) {
       const preferred = candidates.find(
@@ -238,6 +364,46 @@ export class ModelRouter {
   buildFallbacks(primary: ModelInfo, req: RouteRequest): ModelInfo[] {
     const needed = this.detectCapabilities(req);
     const out: ModelInfo[] = [];
+
+    if (isOpenRouterActive()) {
+      const configured = this.registry.listModels({ configuredOnly: true });
+      const primaryFamily =
+        primary.provider === "openrouter"
+          ? openRouterUpstreamFamily(primary)
+          : "";
+      const orCandidates = configured
+        .filter((m) => m.provider === "openrouter" && m.key !== primary.key)
+        .map((m) => ({ m, score: scoreModelForCapabilities(m, needed) }))
+        .filter((x) => x.score >= 0)
+        .sort((a, b) => b.score - a.score);
+
+      // Prefer distinct upstream families (e.g. openai / anthropic / google).
+      const seenFamilies = new Set<string>(
+        primaryFamily ? [primaryFamily] : []
+      );
+      for (const { m } of orCandidates) {
+        const family = openRouterUpstreamFamily(m);
+        if (seenFamilies.has(family)) continue;
+        seenFamilies.add(family);
+        out.push(m);
+      }
+      for (const { m } of orCandidates) {
+        if (out.some((x) => x.key === m.key)) continue;
+        out.push(m);
+      }
+      for (const providerId of FALLBACK_ORDER) {
+        if (providerId === "gemini" || providerId === "openrouter") continue;
+        if (providerId === primary.provider) continue;
+        const candidates = configured
+          .filter((m) => m.provider === providerId)
+          .map((m) => ({ m, score: scoreModelForCapabilities(m, needed) }))
+          .filter((x) => x.score >= 0)
+          .sort((a, b) => b.score - a.score);
+        if (candidates[0]) out.push(candidates[0].m);
+      }
+      return out.slice(0, 3);
+    }
+
     for (const providerId of FALLBACK_ORDER) {
       if (providerId === primary.provider) continue;
       const candidates = this.registry

@@ -11,9 +11,18 @@ import {
 export async function listModels(req, res) {
   try {
     const includeDisabled = req.query.all === "1" || req.query.all === "true";
-    const models = providerRegistry.listModels({
+    const openRouterActive = Boolean(
+      String(process.env.OPENROUTER_API_KEY || "").trim()
+    );
+    const rawModels = providerRegistry.listModels({
       configuredOnly: !includeDisabled,
     });
+    // Hide direct Gemini entries when OpenRouter unifies chat models so clients
+    // don't see duplicate or unbilled Vertex entries alongside OpenRouter.
+    const models =
+      openRouterActive && !includeDisabled
+        ? rawModels.filter((m) => m.provider !== "gemini")
+        : rawModels;
     const providers = providerRegistry.listProviders().map((p) => ({
       id: p.id,
       displayName: p.displayName,
@@ -32,7 +41,7 @@ export async function listModels(req, res) {
       })),
       providers,
       defaults: {
-        model: "gemini",
+        model: openRouterActive ? "openrouter/google/gemini-2.5-flash" : "gemini",
         autoRoute: process.env.VANI_AUTO_ROUTE === "true",
       },
     });

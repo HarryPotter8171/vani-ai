@@ -14,6 +14,7 @@ const ENV_KEYS = [
   "GOOGLE_GENAI_USE_VERTEXAI",
   "GEMINI_API_KEY",
   "GOOGLE_API_KEY",
+  "OPENROUTER_API_KEY",
   "TAVILY_ENABLED",
   "TAVILY_API_KEY",
   "VANI_MEMORY_ENCRYPTION_KEY",
@@ -225,6 +226,28 @@ describe("config/validateEnv", () => {
     expect(() => validateEnvironment()).toThrow(/Gemini auth/);
 
     process.env.GOOGLE_API_KEY = "test-google-key";
+    expect(() => validateEnvironment()).not.toThrow();
+  });
+
+  it("accepts OPENROUTER_API_KEY in production with no direct Gemini or Vertex vars", () => {
+    setProductionSecrets();
+    process.env.NODE_ENV = "production";
+    process.env.MONGODB_URI = "mongodb://localhost/test";
+    process.env.VANI_MEMORY_ENCRYPTION_KEY = "key";
+    process.env.OPENROUTER_API_KEY = "sk-or-test-key";
+    expect(() => validateEnvironment()).not.toThrow();
+  });
+
+  it("accepts OPENROUTER_API_KEY in production even with a missing Vertex key path", () => {
+    setProductionSecrets();
+    process.env.NODE_ENV = "production";
+    process.env.MONGODB_URI = "mongodb://localhost/test";
+    process.env.VANI_MEMORY_ENCRYPTION_KEY = "key";
+    process.env.OPENROUTER_API_KEY = "sk-or-test-key";
+    process.env.GOOGLE_GENAI_USE_VERTEXAI = "true";
+    process.env.GOOGLE_CLOUD_PROJECT = "vani-ai-504209";
+    process.env.GOOGLE_CLOUD_LOCATION = "global";
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = "./keys/does-not-exist.json";
     expect(() => validateEnvironment()).not.toThrow();
   });
 });
