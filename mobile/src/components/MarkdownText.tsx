@@ -9,9 +9,13 @@ import {
   View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { parseInlineMarkdown, parseMarkdownBlocks } from '../lib/markdownParser';
+import {
+  parseInlineMarkdown,
+  parseMarkdownBlocks,
+  tokenizeCodeLine,
+} from '../lib/markdownParser';
+import { hapticSuccess } from '../lib/haptics';
 import { useTheme } from '../theme/ThemeProvider';
 import { useToast } from '../context/ToastContext';
 import { radius, spacing } from '../theme/colors';
@@ -90,9 +94,11 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   const { showToast } = useToast();
   const [copied, setCopied] = useState(false);
 
+  const lines = useMemo(() => code.split('\n'), [code]);
+
   const handleCopy = async () => {
     await Clipboard.setStringAsync(code);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    hapticSuccess();
     setCopied(true);
     showToast('Code copied', 'success');
     setTimeout(() => setCopied(false), 1600);
@@ -102,20 +108,24 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
     <View
       style={[
         styles.codeBlock,
-        { backgroundColor: colors.codeBg, borderColor: colors.border },
+        { backgroundColor: colors.codeBg, borderColor: colors.borderSubtle },
       ]}
     >
       <View
         style={[
           styles.codeHeader,
-          { backgroundColor: colors.codeHeaderBg, borderBottomColor: colors.border },
+          { backgroundColor: colors.codeHeaderBg, borderBottomColor: colors.borderSubtle },
         ]}
       >
-        <Text style={[styles.codeLang, { color: colors.textSecondary }]}>
-          {language || 'text'}
-        </Text>
+        <View style={[styles.langPill, { backgroundColor: colors.surfaceVariant }]}>
+          <Text style={[styles.codeLang, { color: colors.textSecondary }]}>
+            {language || 'code'}
+          </Text>
+        </View>
         <Pressable
-          onPress={handleCopy}
+          onPress={() => {
+            void handleCopy();
+          }}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Copy code"
@@ -123,7 +133,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
         >
           <Ionicons
             name={copied ? 'checkmark' : 'copy-outline'}
-            size={15}
+            size={14}
             color={copied ? colors.success : colors.textSecondary}
           />
           <Text
@@ -132,7 +142,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
               { color: copied ? colors.success : colors.textSecondary },
             ]}
           >
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? 'Copied!' : 'Copy'}
           </Text>
         </Pressable>
       </View>
@@ -141,15 +151,116 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.codeScroll}
       >
-        <Text
-          selectable
-          style={[
-            styles.codeText,
-            { color: colors.codeText, fontFamily: MONO_FONT },
-          ]}
-        >
-          {code}
+        <Text selectable style={[styles.codeText, { fontFamily: MONO_FONT }]}>
+          {lines.map((line, lineIdx) => {
+            const tokens = tokenizeCodeLine(line, language);
+            return (
+              <Text key={lineIdx}>
+                {tokens.map((tok, tokIdx) => {
+                  const color =
+                    tok.kind === 'keyword'
+                      ? colors.codeKeyword
+                      : tok.kind === 'string'
+                        ? colors.codeString
+                        : tok.kind === 'comment'
+                          ? colors.codeComment
+                          : tok.kind === 'number'
+                            ? colors.codeNumber
+                            : colors.codeText;
+                  return (
+                    <Text key={tokIdx} style={{ color }}>
+                      {tok.text}
+                    </Text>
+                  );
+                })}
+                {lineIdx < lines.length - 1 ? '\n' : ''}
+              </Text>
+            );
+          })}
         </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+function MarkdownTable({
+  headers,
+  rows,
+}: {
+  headers: string[];
+  rows: string[][];
+}) {
+  const { colors } = useTheme();
+  const minCellWidth = headers.length <= 3 ? 116 : 104;
+
+  return (
+    <View
+      style={[
+        styles.tableWrap,
+        { borderColor: colors.borderSubtle, backgroundColor: colors.surface },
+      ]}
+    >
+      <ScrollView horizontal showsHorizontalScrollIndicator>
+        <View>
+          <View
+            style={[
+              styles.tableRow,
+              {
+                backgroundColor: colors.tableHeaderBg,
+                borderBottomColor: colors.border,
+              },
+            ]}
+          >
+            {headers.map((header, colIdx) => (
+              <View
+                key={colIdx}
+                style={[
+                  styles.tableCell,
+                  { minWidth: minCellWidth },
+                  colIdx < headers.length - 1 && {
+                    borderRightWidth: StyleSheet.hairlineWidth,
+                    borderRightColor: colors.borderSubtle,
+                  },
+                ]}
+              >
+                <InlineText
+                  text={header}
+                  baseStyle={{ fontSize: 13.5, lineHeight: 19, fontWeight: '700' }}
+                />
+              </View>
+            ))}
+          </View>
+          {rows.map((row, rowIdx) => (
+            <View
+              key={rowIdx}
+              style={[
+                styles.tableRow,
+                rowIdx % 2 === 1 && { backgroundColor: colors.tableStripeBg },
+                rowIdx < rows.length - 1 && { borderBottomColor: colors.borderSubtle },
+                rowIdx === rows.length - 1 && { borderBottomWidth: 0 },
+              ]}
+            >
+              {row.map((cell, colIdx) => (
+                <View
+                  key={colIdx}
+                  style={[
+                    styles.tableCell,
+                    { minWidth: minCellWidth },
+                    colIdx < row.length - 1 && {
+                      borderRightWidth: StyleSheet.hairlineWidth,
+                      borderRightColor: colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <InlineText
+                    text={cell}
+                    baseStyle={{ fontSize: 13.5, lineHeight: 19 }}
+                  />
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
       </ScrollView>
     </View>
   );
@@ -167,6 +278,9 @@ export function MarkdownText({ content }: { content: string }) {
         if (block.type === 'code') {
           return <CodeBlock key={idx} language={block.language} code={block.code} />;
         }
+        if (block.type === 'table') {
+          return <MarkdownTable key={idx} headers={block.headers} rows={block.rows} />;
+        }
         if (block.type === 'heading') {
           const fontSize =
             block.level === 1 ? 22 : block.level === 2 ? 19 : block.level === 3 ? 17 : 15.5;
@@ -178,6 +292,7 @@ export function MarkdownText({ content }: { content: string }) {
                 fontSize,
                 lineHeight: fontSize + 7,
                 fontWeight: '700',
+                letterSpacing: -0.2,
                 marginTop: idx === 0 ? 0 : spacing.sm,
               }}
             />
@@ -207,7 +322,7 @@ export function MarkdownText({ content }: { content: string }) {
             <View key={idx} style={styles.list}>
               {block.items.map((item, itemIdx) => (
                 <View key={itemIdx} style={styles.listRow}>
-                  <Text style={[styles.listMarker, { color: colors.textSecondary }]}>•</Text>
+                  <Text style={[styles.listMarker, { color: colors.accent }]}>•</Text>
                   <View style={styles.listContent}>
                     <InlineText text={item} />
                   </View>
@@ -233,12 +348,7 @@ export function MarkdownText({ content }: { content: string }) {
           );
         }
         if (block.type === 'hr') {
-          return (
-            <View
-              key={idx}
-              style={[styles.hr, { backgroundColor: colors.border }]}
-            />
-          );
+          return <View key={idx} style={[styles.hr, { backgroundColor: colors.borderSubtle }]} />;
         }
         return <InlineText key={idx} text={block.text} />;
       })}
@@ -248,11 +358,11 @@ export function MarkdownText({ content }: { content: string }) {
 
 const styles = StyleSheet.create({
   container: {
-    gap: spacing.sm + 2,
+    gap: spacing.md,
   },
   bodyText: {
     fontSize: 15.5,
-    lineHeight: 23,
+    lineHeight: 24,
   },
   bold: {
     fontWeight: '700',
@@ -271,7 +381,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     overflow: 'hidden',
-    marginVertical: spacing.xs,
+    marginVertical: 2,
   },
   codeHeader: {
     flexDirection: 'row',
@@ -279,10 +389,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  langPill: {
+    borderRadius: radius.sm - 2,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
   },
   codeLang: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
     textTransform: 'lowercase',
   },
@@ -304,15 +419,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
   },
+  tableWrap: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  tableRow: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tableCell: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    maxWidth: 220,
+  },
   blockquote: {
     borderLeftWidth: 3,
     borderTopRightRadius: radius.sm,
     borderBottomRightRadius: radius.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 2,
   },
   list: {
-    gap: spacing.xs + 2,
+    gap: spacing.sm,
   },
   listRow: {
     flexDirection: 'row',
@@ -322,13 +451,13 @@ const styles = StyleSheet.create({
   },
   listMarker: {
     fontSize: 16,
-    lineHeight: 23,
+    lineHeight: 24,
     width: 12,
     textAlign: 'center',
   },
   listIndex: {
     fontSize: 14.5,
-    lineHeight: 23,
+    lineHeight: 24,
     fontWeight: '600',
     minWidth: 20,
   },

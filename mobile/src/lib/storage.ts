@@ -50,7 +50,9 @@ export async function clearCachedUser(): Promise<void> {
 export async function getThemeMode(): Promise<ThemeMode | null> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.THEME_MODE);
-    if (raw === 'dark' || raw === 'light' || raw === 'system') return raw;
+    if (raw === 'amoled' || raw === 'dark' || raw === 'light' || raw === 'system') {
+      return raw;
+    }
     return null;
   } catch {
     return null;

@@ -9,14 +9,13 @@ import {
   type NativeSyntheticEvent,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
-import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,8 +30,10 @@ import {
   fetchChatList,
   fetchModels,
   generateChatTitleRemote,
+  pinChatById,
   renameChatTitle,
   streamChat,
+  unpinChatById,
   uploadFilesMultipart,
   type StreamHandle,
 } from '../lib/apiClient';
@@ -51,7 +52,12 @@ import {
   setCachedChatList,
   setSelectedModelKey,
 } from '../lib/storage';
-import { STARTER_PROMPTS } from '../lib/constants';
+import { hapticLight, hapticSelection, hapticSuccess } from '../lib/haptics';
+import {
+  applyComposerModeToPrompt,
+  getModelDisplayMeta,
+  type ComposerMode,
+} from '../lib/uiHelpers';
 import { radius, spacing } from '../theme/colors';
 import { AttachmentSheet } from '../components/AttachmentSheet';
 import { ChatComposer, type ChatComposerInputRef } from '../components/ChatComposer';
@@ -60,11 +66,13 @@ import {
   ChatOptionsSheet,
   DeleteChatModal,
   RenameChatModal,
+  UserMessageOptionsSheet,
 } from '../components/ChatActionSheets';
 import { ImageLightboxModal } from '../components/ImageLightboxModal';
 import { MessageRow } from '../components/MessageRow';
 import { ModelSelectorSheet } from '../components/ModelSelectorSheet';
 import { VoiceModeModal } from '../components/VoiceModeModal';
+import { WelcomeEmptyState } from '../components/WelcomeEmptyState';
 import { playMessageReadAloud, stopActiveAudio } from '../lib/ttsPlayer';
 import type {
   ChatMessage,
@@ -93,9 +101,12 @@ export default function ChatScreen() {
   const [isLoadingChat, setIsLoadingChat] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
-  // Composer attachments (uploads + remote edit references)
+  // Composer attachments (uploads + remote edit references) & modes
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const [composerMode, setComposerMode] = useState<ComposerMode | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [userMenuMessage, setUserMenuMessage] = useState<ChatMessage | null>(null);
   const composerInputRef = useRef<ChatComposerInputRef | null>(null);
 
   // Full-screen image viewer
@@ -109,6 +120,8 @@ export default function ChatScreen() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [serverSearchResults, setServerSearchResults] = useState<ChatSummary[] | null>(null);
+  const [isSearchingServer, setIsSearchingServer] = useState(false);
   const [isRefreshingChats, setIsRefreshingChats] = useState(false);
   const [optionsChat, setOptionsChat] = useState<ChatSummary | null>(null);
   const [renameChat, setRenameChat] = useState<ChatSummary | null>(null);
@@ -201,6 +214,32 @@ export default function ChatScreen() {
     };
   }, [token, refreshChats, loadModels]);
 
+  // Debounced server-side chat search merged cleanly with instant local filter.
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!token || !drawerOpen || trimmed.length < 2) {
+      setServerSearchResults(null);
+      setIsSearchingServer(false);
+      return;
+    }
+    let active = true;
+    setIsSearchingServer(true);
+    const timer = setTimeout(() => {
+      void fetchChatList(apiBaseUrl, token, trimmed)
+        .then((res) => {
+          if (active && Array.isArray(res)) setServerSearchResults(res);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setIsSearchingServer(false);
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, drawerOpen, apiBaseUrl, token]);
+
   // Android hardware back button hierarchy:
   // lightbox -> sheet -> modal -> drawer -> double-back to exit
   useEffect(() => {
@@ -212,6 +251,10 @@ export default function ChatScreen() {
       }
       if (lightboxImage) {
         setLightboxImage(null);
+        return true;
+      }
+      if (userMenuMessage) {
+        setUserMenuMessage(null);
         return true;
       }
       if (attachmentsOpen) {
@@ -251,6 +294,7 @@ export default function ChatScreen() {
   }, [
     voiceOpen,
     lightboxImage,
+    userMenuMessage,
     attachmentsOpen,
     modelSheetOpen,
     renameChat,
@@ -516,6 +560,8 @@ export default function ChatScreen() {
     setActiveChatId(null);
     setMessages([]);
     setPendingAttachments([]);
+    setComposerMode(null);
+    setEditingMessageId(null);
     setInput('');
     stickToBottomRef.current = true;
     setShowScrollFab(false);
@@ -589,6 +635,8 @@ export default function ChatScreen() {
           }));
         setMessages(mapped);
         setPendingAttachments([]);
+        setComposerMode(null);
+        setEditingMessageId(null);
         stickToBottomRef.current = true;
         scrollToBottom(false);
       } catch (err) {
@@ -834,18 +882,34 @@ export default function ChatScreen() {
   );
 
   const handleSendText = useCallback(
-    (rawText: string) => {
+    (rawText: string, options?: { skipModeTransform?: boolean }) => {
       if (isStreaming || !token) return;
       if (pendingAttachments.some((a) => a.status === 'uploading')) {
         showToast('Wait for uploads to finish before sending.');
         return;
       }
 
+      const trimmedRaw = rawText.trim();
+      if (composerMode === 'deep_research' && !options?.skipModeTransform) {
+        setComposerMode(null);
+        setInput('');
+        router.push('/research');
+        return;
+      }
+
+      const text = options?.skipModeTransform
+        ? trimmedRaw
+        : applyComposerModeToPrompt(trimmedRaw, composerMode);
+
       const readyMsgAtts = toChatMessageAttachments(pendingAttachments);
       const readyApiAtts = toApiAttachments(pendingAttachments);
       const fileIds = extractReadyFileIds(pendingAttachments);
-      const text = rawText.trim();
       if (!text && readyApiAtts.length === 0) return;
+
+      const editIdx = editingMessageId
+        ? messages.findIndex((m) => m.id === editingMessageId)
+        : -1;
+      const baseHistory = editIdx >= 0 ? messages.slice(0, editIdx) : messages;
 
       const userMsg: ChatMessage = {
         id: makeLocalId('u'),
@@ -861,9 +925,9 @@ export default function ChatScreen() {
         isStreaming: true,
       };
 
-      const isFirstTurn = messages.length === 0 && !activeChatId;
+      const isFirstTurn = baseHistory.length === 0 && !activeChatId;
       const historyForApi = [
-        ...messages
+        ...baseHistory
           .filter((m) => m.role === 'user' || m.role === 'assistant')
           .filter((m) => !m.error && (m.content.trim().length > 0 || (m.attachments?.length ?? 0) > 0))
           .map((m) => ({
@@ -889,12 +953,68 @@ export default function ChatScreen() {
         },
       ];
 
-      setMessages((prev) => [...prev, userMsg, assistantPlaceholder]);
+      setMessages([...baseHistory, userMsg, assistantPlaceholder]);
       setInput('');
       setPendingAttachments([]);
+      setComposerMode(null);
+      setEditingMessageId(null);
       sendHistory(historyForApi, assistantId, activeChatId, isFirstTurn, fileIds);
     },
-    [isStreaming, token, pendingAttachments, messages, activeChatId, sendHistory, showToast]
+    [
+      isStreaming,
+      token,
+      pendingAttachments,
+      composerMode,
+      editingMessageId,
+      messages,
+      activeChatId,
+      sendHistory,
+      showToast,
+    ]
+  );
+
+  const handleCopyUserMessage = useCallback(
+    async (msg: ChatMessage) => {
+      if (!msg.content.trim()) return;
+      await Clipboard.setStringAsync(msg.content);
+      hapticSuccess();
+      showToast('Copied to clipboard', 'success');
+    },
+    [showToast]
+  );
+
+  const handleEditResendUserMessage = useCallback((msg: ChatMessage) => {
+    setEditingMessageId(msg.id);
+    setInput(msg.content);
+    setComposerMode(null);
+    setTimeout(() => {
+      composerInputRef.current?.focus();
+    }, 180);
+  }, []);
+
+  const handleTogglePinChat = useCallback(
+    async (chat: ChatSummary) => {
+      if (!token) return;
+      const nextPinned = !chat.pinned;
+      try {
+        if (nextPinned) {
+          await pinChatById(apiBaseUrl, token, chat._id);
+        } else {
+          await unpinChatById(apiBaseUrl, token, chat._id);
+        }
+        setChats((prev) => {
+          const next = prev.map((c) =>
+            c._id === chat._id ? { ...c, pinned: nextPinned } : c
+          );
+          void setCachedChatList(next);
+          return next;
+        });
+        showToast(nextPinned ? 'Chat pinned' : 'Chat unpinned', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to update pin state', 'error');
+      }
+    },
+    [apiBaseUrl, token, showToast]
   );
 
   const handleRegenerate = useCallback(() => {
@@ -975,7 +1095,8 @@ export default function ChatScreen() {
 
   const activeModelLabel = useMemo(() => {
     if (selectedModelKey === 'auto') return 'Auto';
-    return models.find((m) => m.key === selectedModelKey)?.displayName || selectedModelKey;
+    const found = models.find((m) => m.key === selectedModelKey);
+    return found ? getModelDisplayMeta(found).shortName : selectedModelKey;
   }, [selectedModelKey, models]);
 
   const lastAssistantId = useMemo(() => {
@@ -1005,7 +1126,7 @@ export default function ChatScreen() {
           <Pressable
             onPress={() => {
               Keyboard.dismiss();
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              hapticLight();
               setDrawerOpen(true);
             }}
             accessibilityRole="button"
@@ -1018,14 +1139,14 @@ export default function ChatScreen() {
           <Pressable
             onPress={() => {
               Keyboard.dismiss();
-              void Haptics.selectionAsync();
+              hapticSelection();
               setModelSheetOpen(true);
             }}
             accessibilityRole="button"
             accessibilityLabel="Select model"
             style={({ pressed }) => [
               styles.modelPill,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
               pressed && { opacity: 0.8 },
             ]}
           >
@@ -1038,7 +1159,7 @@ export default function ChatScreen() {
 
           <Pressable
             onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              hapticLight();
               handleNewChat();
             }}
             accessibilityRole="button"
@@ -1056,51 +1177,11 @@ export default function ChatScreen() {
               <ActivityIndicator size="large" color={colors.accent} />
             </View>
           ) : messages.length === 0 ? (
-            <ScrollView
-              contentContainerStyle={styles.emptyScroll}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={[styles.greetingIcon, { backgroundColor: colors.accentSoft }]}>
-                <Ionicons name="sparkles" size={26} color={colors.accent} />
-              </View>
-              <Text style={[styles.greetingTitle, { color: colors.text }]}>
-                {user?.name ? `Hi ${user.name.split(' ')[0]}` : 'Hello'}
-              </Text>
-              <Text style={[styles.greetingSubtitle, { color: colors.textSecondary }]}>
-                What can I help you with today?
-              </Text>
-
-              <View style={styles.starterGrid}>
-                {STARTER_PROMPTS.map((item) => (
-                  <Pressable
-                    key={item.title}
-                    onPress={() => {
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      handleSendText(item.prompt);
-                    }}
-                    style={({ pressed }) => [
-                      styles.starterCard,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                      },
-                      pressed && { opacity: 0.8 },
-                    ]}
-                  >
-                    <Ionicons name={item.icon} size={20} color={colors.accent} />
-                    <Text style={[styles.starterTitle, { color: colors.text }]}>
-                      {item.title}
-                    </Text>
-                    <Text
-                      style={[styles.starterSubtitle, { color: colors.textMuted }]}
-                      numberOfLines={2}
-                    >
-                      {item.subtitle}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </ScrollView>
+            <WelcomeEmptyState
+              userName={user?.name}
+              onSelectPrompt={(prompt) => handleSendText(prompt, { skipModeTransform: true })}
+              onOpenResearch={() => router.push('/research')}
+            />
           ) : (
             <FlatList
               ref={listRef}
@@ -1124,6 +1205,7 @@ export default function ChatScreen() {
                     void handleToggleSpeak(msg);
                   }}
                   onOpenImage={setLightboxImage}
+                  onLongPressUserMessage={(msg) => setUserMenuMessage(msg)}
                 />
               )}
             />
@@ -1132,6 +1214,7 @@ export default function ChatScreen() {
           {showScrollFab ? (
             <Pressable
               onPress={() => {
+                hapticLight();
                 stickToBottomRef.current = true;
                 setShowScrollFab(false);
                 scrollToBottom(true);
@@ -1147,7 +1230,8 @@ export default function ChatScreen() {
                 pressed && { opacity: 0.85 },
               ]}
             >
-              <Ionicons name="arrow-down" size={20} color={colors.text} />
+              <Ionicons name="arrow-down" size={16} color={colors.text} />
+              <Text style={[styles.scrollFabText, { color: colors.text }]}>Latest</Text>
             </Pressable>
           ) : null}
         </View>
@@ -1171,6 +1255,13 @@ export default function ChatScreen() {
           keyboardOpen={keyboardOpen}
           attachments={pendingAttachments}
           authToken={token}
+          activeMode={composerMode}
+          onClearMode={() => setComposerMode(null)}
+          isEditingMessage={Boolean(editingMessageId)}
+          onCancelEdit={() => {
+            setEditingMessageId(null);
+            setInput('');
+          }}
           onRemoveAttachment={handleRemoveAttachment}
           onRetryAttachment={handleRetryAttachment}
           inputRef={composerInputRef}
@@ -1182,6 +1273,8 @@ export default function ChatScreen() {
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         chats={chats}
+        serverSearchResults={serverSearchResults}
+        isSearchingServer={isSearchingServer}
         activeChatId={activeChatId}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -1193,7 +1286,7 @@ export default function ChatScreen() {
           void handleSelectChat(id);
         }}
         onNewChat={handleNewChat}
-        onLongPressChat={(chat) => setOptionsChat(chat)}
+        onOpenChatOptions={(chat) => setOptionsChat(chat)}
         onOpenResearch={() => router.push('/research')}
         onOpenMemory={() => router.push('/memory')}
         onOpenSettings={() => router.push('/settings')}
@@ -1242,6 +1335,17 @@ export default function ChatScreen() {
         onPickFiles={() => {
           void handlePickFiles();
         }}
+        onSelectWebSearch={() => {
+          setComposerMode('web_search');
+          setTimeout(() => composerInputRef.current?.focus(), 180);
+        }}
+        onSelectDeepResearch={() => {
+          router.push('/research');
+        }}
+        onSelectGenerateImage={() => {
+          setComposerMode('image_gen');
+          setTimeout(() => composerInputRef.current?.focus(), 180);
+        }}
       />
 
       <ImageLightboxModal
@@ -1255,6 +1359,10 @@ export default function ChatScreen() {
       <ChatOptionsSheet
         chat={optionsChat}
         onClose={() => setOptionsChat(null)}
+        onTogglePinPress={(chat) => {
+          setOptionsChat(null);
+          void handleTogglePinChat(chat);
+        }}
         onRenamePress={(chat) => {
           setOptionsChat(null);
           setRenameChat(chat);
@@ -1263,6 +1371,15 @@ export default function ChatScreen() {
           setOptionsChat(null);
           setDeleteChat(chat);
         }}
+      />
+
+      <UserMessageOptionsSheet
+        message={userMenuMessage}
+        onClose={() => setUserMenuMessage(null)}
+        onCopyPress={(msg) => {
+          void handleCopyUserMessage(msg);
+        }}
+        onEditResendPress={handleEditResendUserMessage}
       />
 
       <RenameChatModal
@@ -1322,72 +1439,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyScroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xxl,
-  },
-  greetingIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  greetingTitle: {
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  greetingSubtitle: {
-    fontSize: 16,
-    marginTop: spacing.xs,
-    marginBottom: spacing.xl,
-  },
-  starterGrid: {
-    width: '100%',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm + 2,
-  },
-  starterCard: {
-    width: '48.3%',
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: spacing.md + 2,
-    gap: spacing.xs + 2,
-    minHeight: 112,
-  },
-  starterTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    marginTop: spacing.xs,
-  },
-  starterSubtitle: {
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
   messageList: {
     paddingTop: spacing.lg,
     paddingBottom: spacing.xl,
   },
   scrollFab: {
     position: 'absolute',
-    right: spacing.lg,
+    alignSelf: 'center',
     bottom: spacing.md,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    flexDirection: 'row',
+    gap: 5,
+    paddingHorizontal: spacing.md + 2,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
     shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
+  },
+  scrollFabText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });

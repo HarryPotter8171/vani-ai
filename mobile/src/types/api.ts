@@ -80,6 +80,7 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  reasoning?: string;
   attachments?: MessageAttachment[];
   meta?: MessageMeta;
   wasInterrupted?: boolean;

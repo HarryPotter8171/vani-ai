@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import {
+  ActivityIndicator,
   Dimensions,
   Pressable,
   RefreshControl,
@@ -9,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -17,20 +19,23 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { filterChats, groupChatsByDate } from '../lib/chatGrouping';
+import { hapticLight, hapticMedium, hapticSelection } from '../lib/haptics';
+import { getUserInitials } from '../lib/uiHelpers';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/colors';
 import type { AuthUser, ChatSummary } from '../types/api';
 
-const DRAWER_WIDTH = Math.min(316, Math.round(Dimensions.get('window').width * 0.84));
+const DRAWER_WIDTH = Math.min(320, Math.round(Dimensions.get('window').width * 0.85));
 
 interface ChatHistoryDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   chats: ChatSummary[];
+  serverSearchResults?: ChatSummary[] | null;
+  isSearchingServer?: boolean;
   activeChatId: string | null;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -38,7 +43,7 @@ interface ChatHistoryDrawerProps {
   onRefresh: () => void;
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
-  onLongPressChat: (chat: ChatSummary) => void;
+  onOpenChatOptions: (chat: ChatSummary) => void;
   onOpenResearch: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
@@ -49,6 +54,8 @@ export function ChatHistoryDrawer({
   open,
   onOpenChange,
   chats,
+  serverSearchResults,
+  isSearchingServer,
   activeChatId,
   searchQuery,
   onSearchChange,
@@ -56,7 +63,7 @@ export function ChatHistoryDrawer({
   onRefresh,
   onSelectChat,
   onNewChat,
-  onLongPressChat,
+  onOpenChatOptions,
   onOpenResearch,
   onOpenMemory,
   onOpenSettings,
@@ -73,11 +80,19 @@ export function ChatHistoryDrawer({
   }, [open, translateX]);
 
   const sections = useMemo(() => {
-    const filtered = filterChats(chats, searchQuery);
-    return groupChatsByDate(filtered);
-  }, [chats, searchQuery]);
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return groupChatsByDate(chats);
 
-  // Edge swipe from left to open drawer
+    const localHits = filterChats(chats, trimmed);
+    if (!serverSearchResults?.length) return groupChatsByDate(localHits);
+
+    // Merge local instant matches with server results without duplicates.
+    const merged = new Map<string, ChatSummary>();
+    for (const item of localHits) merged.set(item._id, item);
+    for (const item of serverSearchResults) merged.set(item._id, item);
+    return groupChatsByDate(Array.from(merged.values()));
+  }, [chats, searchQuery, serverSearchResults]);
+
   const openPan = useMemo(
     () =>
       Gesture.Pan()
@@ -99,7 +114,6 @@ export function ChatHistoryDrawer({
     [open, onOpenChange, translateX]
   );
 
-  // Swipe left on open drawer to close
   const closePan = useMemo(
     () =>
       Gesture.Pan()
@@ -130,16 +144,10 @@ export function ChatHistoryDrawer({
     return { opacity: Math.max(0, Math.min(1, progress)) };
   });
 
-  const initials = (user?.name || user?.email || 'V')
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = getUserInitials(user?.name, user?.email);
 
   return (
     <>
-      {/* Left-edge gesture zone to open drawer by swiping */}
       {!open ? (
         <GestureDetector gesture={openPan}>
           <View style={styles.edgeZone} />
@@ -165,23 +173,42 @@ export function ChatHistoryDrawer({
             {
               width: DRAWER_WIDTH,
               backgroundColor: colors.surface,
-              borderRightColor: colors.border,
+              borderRightColor: colors.borderSubtle,
               paddingTop: insets.top + spacing.md,
               paddingBottom: Math.max(insets.bottom, spacing.md),
             },
             drawerStyle,
           ]}
         >
-          <View style={styles.header}>
-            <View style={styles.brandRow}>
-              <View style={[styles.logoDot, { backgroundColor: colors.accent }]}>
-                <Ionicons name="sparkles" size={14} color="#FFFFFF" />
-              </View>
-              <Text style={[styles.brandText, { color: colors.text }]}>VANI AI</Text>
+          {/* Top Search + New Chat row */}
+          <View style={styles.topRow}>
+            <View
+              style={[
+                styles.searchBox,
+                { backgroundColor: colors.background, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <Ionicons name="search-outline" size={17} color={colors.textMuted} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={onSearchChange}
+                placeholder="Search chats"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.searchInput, { color: colors.text }]}
+                returnKeyType="search"
+              />
+              {isSearchingServer ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : searchQuery ? (
+                <Pressable onPress={() => onSearchChange('')} hitSlop={8}>
+                  <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+                </Pressable>
+              ) : null}
             </View>
+
             <Pressable
               onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                hapticLight();
                 onNewChat();
                 onOpenChange(false);
               }}
@@ -189,34 +216,12 @@ export function ChatHistoryDrawer({
               accessibilityLabel="New chat"
               style={({ pressed }) => [
                 styles.newChatBtn,
-                { backgroundColor: colors.surfaceVariant },
+                { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle },
                 pressed && { opacity: 0.75 },
               ]}
             >
-              <Ionicons name="create-outline" size={19} color={colors.text} />
+              <Ionicons name="create-outline" size={20} color={colors.text} />
             </Pressable>
-          </View>
-
-          <View
-            style={[
-              styles.searchBox,
-              { backgroundColor: colors.background, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="search-outline" size={17} color={colors.textMuted} />
-            <TextInput
-              value={searchQuery}
-              onChangeText={onSearchChange}
-              placeholder="Search chats…"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.searchInput, { color: colors.text }]}
-              returnKeyType="search"
-            />
-            {searchQuery ? (
-              <Pressable onPress={() => onSearchChange('')} hitSlop={8}>
-                <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-              </Pressable>
-            ) : null}
           </View>
 
           <SectionList
@@ -234,22 +239,27 @@ export function ChatHistoryDrawer({
               />
             }
             renderSectionHeader={({ section }) => (
-              <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
-                {section.title}
-              </Text>
+              <View style={styles.sectionHeaderRow}>
+                {section.title === 'Pinned' ? (
+                  <Ionicons name="pin" size={11} color={colors.accent} />
+                ) : null}
+                <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+                  {section.title}
+                </Text>
+              </View>
             )}
             renderItem={({ item }) => {
               const active = item._id === activeChatId;
               return (
                 <Pressable
                   onPress={() => {
-                    void Haptics.selectionAsync();
+                    hapticSelection();
                     onSelectChat(item._id);
                     onOpenChange(false);
                   }}
                   onLongPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    onLongPressChat(item);
+                    hapticMedium();
+                    onOpenChatOptions(item);
                   }}
                   style={({ pressed }) => [
                     styles.chatRow,
@@ -257,13 +267,6 @@ export function ChatHistoryDrawer({
                     pressed && !active && { backgroundColor: colors.surfaceVariant },
                   ]}
                 >
-                  {item.pinned ? (
-                    <Ionicons
-                      name="pin"
-                      size={14}
-                      color={active ? colors.accent : colors.textMuted}
-                    />
-                  ) : null}
                   <Text
                     numberOfLines={1}
                     style={[
@@ -276,11 +279,32 @@ export function ChatHistoryDrawer({
                   >
                     {item.title || 'New Chat'}
                   </Text>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      hapticLight();
+                      onOpenChatOptions(item);
+                    }}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Options for ${item.title || 'chat'}`}
+                    style={({ pressed }) => [
+                      styles.moreBtn,
+                      pressed && { opacity: 0.6 },
+                    ]}
+                  >
+                    <Ionicons
+                      name="ellipsis-horizontal"
+                      size={16}
+                      color={active ? colors.textSecondary : colors.textMuted}
+                    />
+                  </Pressable>
                 </Pressable>
               );
             }}
             ListEmptyComponent={
               <View style={styles.emptyBox}>
+                <Ionicons name="chatbubbles-outline" size={28} color={colors.textMuted} />
                 <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                   {searchQuery.trim()
                     ? 'No matching conversations'
@@ -290,10 +314,10 @@ export function ChatHistoryDrawer({
             }
           />
 
-          <View style={[styles.footer, { borderTopColor: colors.border }]}>
+          <View style={[styles.footer, { borderTopColor: colors.borderSubtle }]}>
             <Pressable
               onPress={() => {
-                void Haptics.selectionAsync();
+                hapticSelection();
                 onOpenChange(false);
                 onOpenResearch();
               }}
@@ -304,16 +328,16 @@ export function ChatHistoryDrawer({
                 pressed && { backgroundColor: colors.surfaceVariant },
               ]}
             >
-              <Ionicons name="globe-outline" size={20} color="#10A37F" />
+              <Ionicons name="library-outline" size={19} color="#10A37F" />
               <Text style={[styles.navFooterLabel, { color: colors.text }]}>
                 Deep Research
               </Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+              <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
             </Pressable>
 
             <Pressable
               onPress={() => {
-                void Haptics.selectionAsync();
+                hapticSelection();
                 onOpenChange(false);
                 onOpenMemory();
               }}
@@ -324,26 +348,40 @@ export function ChatHistoryDrawer({
                 pressed && { backgroundColor: colors.surfaceVariant },
               ]}
             >
-              <Ionicons name="albums-outline" size={20} color={colors.accent} />
+              <Ionicons name="albums-outline" size={19} color={colors.accent} />
               <Text style={[styles.navFooterLabel, { color: colors.text }]}>Memory</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+              <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
             </Pressable>
 
+            {/* Elevated Profile Footer Card */}
             <Pressable
               onPress={() => {
+                hapticLight();
                 onOpenChange(false);
                 onOpenSettings();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Open settings"
+              accessibilityLabel="Open profile and settings"
               style={({ pressed }) => [
-                styles.profileRow,
-                pressed && { backgroundColor: colors.surfaceVariant },
+                styles.profileCard,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.borderSubtle,
+                },
+                pressed && { opacity: 0.85 },
               ]}
             >
-              <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
-                <Text style={styles.avatarText}>{initials}</Text>
-              </View>
+              {user?.avatar ? (
+                <Image
+                  source={{ uri: user.avatar }}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                />
+              ) : (
+                <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+              )}
               <View style={styles.profileInfo}>
                 <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
                   {user?.name || 'VANI User'}
@@ -352,10 +390,12 @@ export function ChatHistoryDrawer({
                   style={[styles.profileEmail, { color: colors.textMuted }]}
                   numberOfLines={1}
                 >
-                  {user?.email || ''}
+                  {user?.email || 'Manage account'}
                 </Text>
               </View>
-              <Ionicons name="settings-outline" size={20} color={colors.textSecondary} />
+              <View style={[styles.gearCircle, { backgroundColor: colors.surfaceVariant }]}>
+                <Ionicons name="settings-outline" size={18} color={colors.textSecondary} />
+              </View>
             </Pressable>
           </View>
         </Animated.View>
@@ -383,48 +423,23 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 50,
     borderRightWidth: StyleSheet.hairlineWidth,
-    elevation: 16,
+    elevation: 18,
     shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
+    shadowOpacity: 0.4,
+    shadowRadius: 18,
     shadowOffset: { width: 4, height: 0 },
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  brandRow: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  logoDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandText: {
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  newChatBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
   },
   searchBox: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.md,
     borderRadius: radius.pill,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
@@ -436,35 +451,57 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     paddingVertical: 8,
   },
+  newChatBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   listContent: {
     paddingHorizontal: spacing.sm,
     paddingBottom: spacing.lg,
   },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.3,
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
     paddingBottom: spacing.xs,
+  },
+  sectionTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   chatRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs,
     minHeight: 46,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
   },
   chatTitle: {
     flex: 1,
     fontSize: 14.5,
   },
+  moreBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyBox: {
     paddingVertical: spacing.xxl,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
+    gap: spacing.sm,
   },
   emptyText: {
     fontSize: 13.5,
@@ -472,41 +509,49 @@ const styles = StyleSheet.create({
   },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.xs,
+    paddingHorizontal: spacing.sm + 2,
+    paddingTop: spacing.xs + 2,
     gap: 2,
   },
   navFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
+    minHeight: 46,
+    paddingHorizontal: spacing.sm + 2,
     borderRadius: radius.md,
   },
   navFooterLabel: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '600',
   },
-  profileRow: {
+  profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 56,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
+    gap: spacing.sm + 2,
+    minHeight: 62,
+    marginTop: spacing.xs + 2,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  avatarImage: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
   },
   avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   profileInfo: {
@@ -515,9 +560,16 @@ const styles = StyleSheet.create({
   },
   profileName: {
     fontSize: 14.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   profileEmail: {
     fontSize: 12,
+  },
+  gearCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

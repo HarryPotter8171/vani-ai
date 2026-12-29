@@ -11,23 +11,27 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hapticLight, hapticSelection } from '../lib/haptics';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/colors';
-import type { ChatSummary } from '../types/api';
+import type { ChatMessage, ChatSummary } from '../types/api';
 
 export function ChatOptionsSheet({
   chat,
   onClose,
+  onTogglePinPress,
   onRenamePress,
   onDeletePress,
 }: {
   chat: ChatSummary | null;
   onClose: () => void;
+  onTogglePinPress: (chat: ChatSummary) => void;
   onRenamePress: (chat: ChatSummary) => void;
   onDeletePress: (chat: ChatSummary) => void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const isPinned = Boolean(chat?.pinned);
 
   return (
     <Modal
@@ -43,8 +47,8 @@ export function ChatOptionsSheet({
           style={[
             styles.sheet,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.borderSubtle,
               paddingBottom: Math.max(insets.bottom, spacing.lg),
             },
           ]}
@@ -59,6 +63,27 @@ export function ChatOptionsSheet({
 
           <Pressable
             onPress={() => {
+              hapticSelection();
+              if (chat) onTogglePinPress(chat);
+            }}
+            style={({ pressed }) => [
+              styles.optionRow,
+              pressed && { backgroundColor: colors.surfaceVariant },
+            ]}
+          >
+            <Ionicons
+              name={isPinned ? 'pin-outline' : 'pin'}
+              size={20}
+              color={colors.accent}
+            />
+            <Text style={[styles.optionLabel, { color: colors.text }]}>
+              {isPinned ? 'Unpin chat' : 'Pin chat'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              hapticLight();
               if (chat) onRenamePress(chat);
             }}
             style={({ pressed }) => [
@@ -72,6 +97,7 @@ export function ChatOptionsSheet({
 
           <Pressable
             onPress={() => {
+              hapticLight();
               if (chat) onDeletePress(chat);
             }}
             style={({ pressed }) => [
@@ -81,6 +107,85 @@ export function ChatOptionsSheet({
           >
             <Ionicons name="trash-outline" size={20} color={colors.danger} />
             <Text style={[styles.optionLabel, { color: colors.danger }]}>Delete</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export function UserMessageOptionsSheet({
+  message,
+  onClose,
+  onCopyPress,
+  onEditResendPress,
+}: {
+  message: ChatMessage | null;
+  onClose: () => void;
+  onCopyPress: (message: ChatMessage) => void;
+  onEditResendPress: (message: ChatMessage) => void;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Modal
+      visible={Boolean(message)}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={[styles.backdrop, { backgroundColor: colors.scrim }]}>
+        <Pressable style={styles.dismiss} onPress={onClose} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.borderSubtle,
+              paddingBottom: Math.max(insets.bottom, spacing.lg),
+            },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <Text
+            style={[styles.sheetTitle, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            Message options
+          </Text>
+
+          <Pressable
+            onPress={() => {
+              hapticLight();
+              if (message) onCopyPress(message);
+              onClose();
+            }}
+            style={({ pressed }) => [
+              styles.optionRow,
+              pressed && { backgroundColor: colors.surfaceVariant },
+            ]}
+          >
+            <Ionicons name="copy-outline" size={20} color={colors.text} />
+            <Text style={[styles.optionLabel, { color: colors.text }]}>Copy text</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              hapticLight();
+              if (message) onEditResendPress(message);
+              onClose();
+            }}
+            style={({ pressed }) => [
+              styles.optionRow,
+              pressed && { backgroundColor: colors.surfaceVariant },
+            ]}
+          >
+            <Ionicons name="create-outline" size={20} color={colors.accent} />
+            <Text style={[styles.optionLabel, { color: colors.text }]}>
+              Edit & Resend
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -132,7 +237,7 @@ export function RenameChatModal({
         <View
           style={[
             styles.dialogCard,
-            { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle },
           ]}
         >
           <Text style={[styles.dialogTitle, { color: colors.text }]}>Rename chat</Text>
@@ -220,7 +325,7 @@ export function DeleteChatModal({
         <View
           style={[
             styles.dialogCard,
-            { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle },
           ]}
         >
           <Text style={[styles.dialogTitle, { color: colors.text }]}>
@@ -265,8 +370,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: radius.xl + 4,
+    borderTopRightRadius: radius.xl + 4,
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
@@ -345,38 +450,5 @@ const styles = StyleSheet.create({
   dialogBtnText: {
     fontSize: 14.5,
     fontWeight: '600',
-  },
-  previewHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.xs,
-  },
-  phaseChip: {
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 4,
-    marginBottom: spacing.sm,
-  },
-  phaseChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 56,
-  },
-  previewIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewDesc: {
-    fontSize: 12.5,
-    marginTop: 2,
   },
 });

@@ -2,7 +2,13 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useColorScheme } from 'react-native';
 import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
-import { darkColors, lightColors, type ThemeColors, type ThemeMode } from './colors';
+import {
+  amoledColors,
+  darkColors,
+  lightColors,
+  type ThemeColors,
+  type ThemeMode,
+} from './colors';
 import { getThemeMode, setThemeMode as persistThemeMode } from '../lib/storage';
 
 interface ThemeContextValue {
@@ -16,7 +22,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  // Default to OLED/charcoal dark theme on first launch before AsyncStorage hydrates.
+  // Default to flagship Gemini Dark aesthetic before AsyncStorage hydrates.
   const [mode, setModeState] = useState<ThemeMode>('dark');
 
   useEffect(() => {
@@ -30,9 +36,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resolved: 'dark' | 'light' =
-    mode === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : mode;
+    mode === 'system'
+      ? systemScheme === 'light'
+        ? 'light'
+        : 'dark'
+      : mode === 'light'
+        ? 'light'
+        : 'dark';
 
-  const colors = resolved === 'dark' ? darkColors : lightColors;
+  const colors: ThemeColors =
+    mode === 'amoled'
+      ? amoledColors
+      : resolved === 'dark'
+        ? darkColors
+        : lightColors;
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});

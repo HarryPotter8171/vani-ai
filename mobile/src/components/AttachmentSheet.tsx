@@ -1,8 +1,8 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hapticLight } from '../lib/haptics';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/colors';
 
@@ -12,6 +12,9 @@ interface AttachmentSheetProps {
   onPickCamera: () => void;
   onPickPhotos: () => void;
   onPickFiles: () => void;
+  onSelectWebSearch: () => void;
+  onSelectDeepResearch: () => void;
+  onSelectGenerateImage: () => void;
 }
 
 export function AttachmentSheet({
@@ -20,31 +23,52 @@ export function AttachmentSheet({
   onPickCamera,
   onPickPhotos,
   onPickFiles,
+  onSelectWebSearch,
+  onSelectDeepResearch,
+  onSelectGenerateImage,
 }: AttachmentSheetProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const actions = [
+  const mediaTiles = [
     {
       icon: 'camera-outline' as const,
       label: 'Camera',
-      desc: 'Take a photo or scan a document',
       color: '#5B8DEF',
       onPress: onPickCamera,
     },
     {
       icon: 'images-outline' as const,
       label: 'Photos',
-      desc: 'Choose one or more images from gallery',
       color: '#10A37F',
       onPress: onPickPhotos,
     },
     {
       icon: 'document-text-outline' as const,
-      label: 'Files',
-      desc: 'PDF, DOCX, XLSX, CSV, TXT, or Markdown',
-      color: '#8B5CF6',
+      label: 'Files / PDF',
+      color: '#8B7BFF',
       onPress: onPickFiles,
+    },
+  ];
+
+  const toolTiles = [
+    {
+      icon: 'globe-outline' as const,
+      label: 'Web Search',
+      color: '#3B82F6',
+      onPress: onSelectWebSearch,
+    },
+    {
+      icon: 'library-outline' as const,
+      label: 'Deep Research',
+      color: '#10A37F',
+      onPress: onSelectDeepResearch,
+    },
+    {
+      icon: 'color-wand-outline' as const,
+      label: 'Generate Image',
+      color: '#D946EF',
+      onPress: onSelectGenerateImage,
     },
   ];
 
@@ -62,43 +86,73 @@ export function AttachmentSheet({
           style={[
             styles.sheet,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.borderSubtle,
               paddingBottom: Math.max(insets.bottom, spacing.lg),
             },
           ]}
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <Text style={[styles.title, { color: colors.text }]}>Add attachment</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Add to message</Text>
 
-          <View style={styles.grid}>
-            {actions.map((item) => (
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>Attachments</Text>
+          <View style={styles.tileGrid}>
+            {mediaTiles.map((item) => (
               <Pressable
                 key={item.label}
                 onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  hapticLight();
                   onClose();
                   item.onPress();
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={item.label}
                 style={({ pressed }) => [
-                  styles.row,
+                  styles.tile,
                   {
-                    backgroundColor: colors.background,
+                    backgroundColor: colors.surface,
                     borderColor: colors.borderSubtle,
                   },
-                  pressed && { opacity: 0.78 },
+                  pressed && { opacity: 0.78, transform: [{ scale: 0.97 }] },
                 ]}
               >
-                <View style={[styles.iconBox, { backgroundColor: `${item.color}22` }]}>
-                  <Ionicons name={item.icon} size={22} color={item.color} />
+                <View style={[styles.tileIcon, { backgroundColor: `${item.color}1F` }]}>
+                  <Ionicons name={item.icon} size={23} color={item.color} />
                 </View>
-                <View style={styles.rowBody}>
-                  <Text style={[styles.label, { color: colors.text }]}>{item.label}</Text>
-                  <Text style={[styles.desc, { color: colors.textMuted }]}>{item.desc}</Text>
+                <Text style={[styles.tileLabel, { color: colors.text }]} numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>Tools</Text>
+          <View style={styles.tileGrid}>
+            {toolTiles.map((item) => (
+              <Pressable
+                key={item.label}
+                onPress={() => {
+                  hapticLight();
+                  onClose();
+                  item.onPress();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                style={({ pressed }) => [
+                  styles.tile,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.borderSubtle,
+                  },
+                  pressed && { opacity: 0.78, transform: [{ scale: 0.97 }] },
+                ]}
+              >
+                <View style={[styles.tileIcon, { backgroundColor: `${item.color}1F` }]}>
+                  <Ionicons name={item.icon} size={23} color={item.color} />
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                <Text style={[styles.tileLabel, { color: colors.text }]} numberOfLines={1}>
+                  {item.label}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -117,52 +171,56 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: radius.xl + 4,
+    borderTopRightRadius: radius.xl + 4,
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   handle: {
     width: 38,
     height: 4,
     borderRadius: 2,
     alignSelf: 'center',
+    marginBottom: 2,
   },
   title: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
   },
-  grid: {
+  groupLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginTop: spacing.xs,
+  },
+  tileGrid: {
+    flexDirection: 'row',
     gap: spacing.sm,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 64,
+  tile: {
+    flex: 1,
+    minHeight: 96,
     borderRadius: radius.lg,
     borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
   },
-  iconBox: {
+  tileIcon: {
     width: 44,
     height: 44,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowBody: {
-    flex: 1,
-    gap: 2,
-  },
-  label: {
-    fontSize: 15.5,
-    fontWeight: '600',
-  },
-  desc: {
+  tileLabel: {
     fontSize: 12.5,
+    fontWeight: '600',
+    textAlign: 'center',
   },
 });

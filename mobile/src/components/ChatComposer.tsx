@@ -8,16 +8,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
-
-export type ChatComposerInputRef = React.ComponentRef<typeof TextInput>;
 import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatFileSize, isImageAttachment } from '../lib/attachments';
+import { hapticLight, hapticMedium, hapticSelection } from '../lib/haptics';
+import { COMPOSER_MODES, type ComposerMode } from '../lib/uiHelpers';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/colors';
 import type { PendingAttachment } from '../types/api';
+
+export type ChatComposerInputRef = React.ComponentRef<typeof TextInput>;
 
 interface ChatComposerProps {
   value: string;
@@ -30,6 +31,10 @@ interface ChatComposerProps {
   keyboardOpen: boolean;
   attachments: PendingAttachment[];
   authToken: string | null;
+  activeMode: ComposerMode | null;
+  onClearMode: () => void;
+  isEditingMessage?: boolean;
+  onCancelEdit?: () => void;
   onRemoveAttachment: (localId: string) => void;
   onRetryAttachment: (localId: string) => void;
   inputRef?: React.RefObject<ChatComposerInputRef | null>;
@@ -46,6 +51,10 @@ export function ChatComposer({
   keyboardOpen,
   attachments,
   authToken,
+  activeMode,
+  onClearMode,
+  isEditingMessage,
+  onCancelEdit,
   onRemoveAttachment,
   onRetryAttachment,
   inputRef,
@@ -55,225 +64,295 @@ export function ChatComposer({
   const hasUploading = attachments.some((a) => a.status === 'uploading');
   const hasReady = attachments.some((a) => a.status === 'ready');
   const canSend = !hasUploading && (value.trim().length > 0 || hasReady);
+  const modeMeta = activeMode ? COMPOSER_MODES[activeMode] : null;
+
+  const placeholder = isEditingMessage
+    ? 'Update your message…'
+    : modeMeta
+      ? modeMeta.placeholder
+      : hasReady && attachments.some((a) => a.isRemoteRef)
+        ? 'Describe how to edit this image…'
+        : 'Ask VANI…';
 
   return (
     <View
       style={[
         styles.wrapper,
         {
-          backgroundColor: colors.background,
-          borderTopColor: colors.borderSubtle,
           paddingBottom: keyboardOpen
             ? spacing.sm
             : Math.max(insets.bottom, spacing.md),
         },
       ]}
     >
-      {attachments.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.previewStrip}
-          keyboardShouldPersistTaps="handled"
-        >
-          {attachments.map((att) => {
-            const isImg = isImageAttachment(att);
-            const imgSource =
-              att.isRemoteRef && authToken
-                ? { uri: att.uri, headers: { Authorization: `Bearer ${authToken}` } }
-                : { uri: att.uri };
-
-            return (
-              <View
-                key={att.localId}
-                style={[
-                  isImg ? styles.thumbCard : styles.fileChip,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: att.status === 'error' ? colors.danger : colors.border,
-                  },
-                ]}
-              >
-                {isImg ? (
-                  <Image
-                    source={imgSource}
-                    style={styles.thumbImg}
-                    contentFit="cover"
-                  />
-                ) : (
-                  <View style={styles.fileChipInner}>
-                    <View
-                      style={[
-                        styles.fileIconBox,
-                        { backgroundColor: colors.accentSoft },
-                      ]}
-                    >
-                      <Ionicons
-                        name="document-text-outline"
-                        size={18}
-                        color={colors.accent}
-                      />
-                    </View>
-                    <View style={styles.fileMeta}>
-                      <Text
-                        style={[styles.fileName, { color: colors.text }]}
-                        numberOfLines={1}
-                      >
-                        {att.name}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.fileSub,
-                          {
-                            color:
-                              att.status === 'error'
-                                ? colors.danger
-                                : colors.textMuted,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {att.status === 'uploading'
-                          ? 'Uploading…'
-                          : att.status === 'error'
-                          ? 'Tap to retry'
-                          : formatFileSize(att.size) || att.kind.toUpperCase()}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-
-                {att.status === 'uploading' ? (
-                  <View style={styles.overlay}>
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  </View>
-                ) : att.status === 'error' ? (
-                  <Pressable
-                    onPress={() => onRetryAttachment(att.localId)}
-                    style={[styles.overlay, { backgroundColor: 'rgba(180,35,35,0.68)' }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Retry upload"
-                  >
-                    <Ionicons name="refresh" size={18} color="#FFFFFF" />
-                  </Pressable>
-                ) : null}
-
-                <Pressable
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    onRemoveAttachment(att.localId);
-                  }}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${att.name}`}
-                  style={[styles.removeBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-                >
-                  <Ionicons name="close" size={13} color={colors.text} />
-                </Pressable>
-              </View>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-
+      {/* Floating elevated pill container */}
       <View
         style={[
-          styles.pill,
+          styles.floatingCard,
           {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
+            backgroundColor: colors.surfaceElevated,
+            borderColor: modeMeta ? `${modeMeta.accent}66` : colors.borderSubtle,
           },
         ]}
       >
-        <Pressable
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onAttachPress();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Add attachment"
-          style={({ pressed }) => [
-            styles.iconButton,
-            { backgroundColor: colors.surfaceVariant },
-            pressed && { opacity: 0.75 },
-          ]}
-        >
-          <Ionicons name="add" size={22} color={colors.textSecondary} />
-        </Pressable>
+        {/* Editing banner or Active Mode chips */}
+        {isEditingMessage || modeMeta ? (
+          <View style={styles.chipRow}>
+            {isEditingMessage ? (
+              <View
+                style={[
+                  styles.statusChip,
+                  { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}44` },
+                ]}
+              >
+                <Ionicons name="pencil" size={12} color={colors.accent} />
+                <Text style={[styles.statusChipText, { color: colors.accent }]}>
+                  Editing message
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    hapticSelection();
+                    onCancelEdit?.();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel edit"
+                >
+                  <Ionicons name="close" size={14} color={colors.accent} />
+                </Pressable>
+              </View>
+            ) : null}
 
-        <TextInput
-          ref={inputRef}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={hasReady && attachments.some((a) => a.isRemoteRef) ? 'Describe how to edit this image…' : 'Message VANI…'}
-          placeholderTextColor={colors.textMuted}
-          multiline
-          maxLength={12000}
-          textAlignVertical="center"
-          style={[styles.input, { color: colors.text }]}
-        />
+            {modeMeta ? (
+              <View
+                style={[
+                  styles.statusChip,
+                  {
+                    backgroundColor: `${modeMeta.accent}1E`,
+                    borderColor: `${modeMeta.accent}4D`,
+                  },
+                ]}
+              >
+                <Ionicons name={modeMeta.icon} size={13} color={modeMeta.accent} />
+                <Text style={[styles.statusChipText, { color: modeMeta.accent }]}>
+                  {modeMeta.label}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    hapticSelection();
+                    onClearMode();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${modeMeta.label}`}
+                >
+                  <Ionicons name="close" size={14} color={modeMeta.accent} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
-        {isStreaming ? (
+        {/* Attachment Preview Strip */}
+        {attachments.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.previewStrip}
+            keyboardShouldPersistTaps="handled"
+          >
+            {attachments.map((att) => {
+              const isImg = isImageAttachment(att);
+              const imgSource =
+                att.isRemoteRef && authToken
+                  ? { uri: att.uri, headers: { Authorization: `Bearer ${authToken}` } }
+                  : { uri: att.uri };
+
+              return (
+                <View
+                  key={att.localId}
+                  style={[
+                    isImg ? styles.thumbCard : styles.fileChip,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor:
+                        att.status === 'error' ? colors.danger : colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  {isImg ? (
+                    <Image source={imgSource} style={styles.thumbImg} contentFit="cover" />
+                  ) : (
+                    <View style={styles.fileChipInner}>
+                      <View
+                        style={[styles.fileIconBox, { backgroundColor: colors.accentSoft }]}
+                      >
+                        <Ionicons
+                          name="document-text-outline"
+                          size={17}
+                          color={colors.accent}
+                        />
+                      </View>
+                      <View style={styles.fileMeta}>
+                        <Text
+                          style={[styles.fileName, { color: colors.text }]}
+                          numberOfLines={1}
+                        >
+                          {att.name}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.fileSub,
+                            {
+                              color:
+                                att.status === 'error'
+                                  ? colors.danger
+                                  : colors.textMuted,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {att.status === 'uploading'
+                            ? 'Uploading…'
+                            : att.status === 'error'
+                              ? 'Tap to retry'
+                              : formatFileSize(att.size) || att.kind.toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {att.status === 'uploading' ? (
+                    <View style={styles.overlay}>
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    </View>
+                  ) : att.status === 'error' ? (
+                    <Pressable
+                      onPress={() => onRetryAttachment(att.localId)}
+                      style={[styles.overlay, { backgroundColor: 'rgba(180,35,35,0.7)' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry upload"
+                    >
+                      <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => {
+                      hapticSelection();
+                      onRemoveAttachment(att.localId);
+                    }}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${att.name}`}
+                    style={[
+                      styles.removeBtn,
+                      {
+                        backgroundColor: colors.surfaceVariant,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="close" size={13} color={colors.text} />
+                  </Pressable>
+                </View>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        {/* Input Row */}
+        <View style={styles.inputRow}>
           <Pressable
             onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              onStop();
+              hapticLight();
+              onAttachPress();
             }}
             accessibilityRole="button"
-            accessibilityLabel="Stop generation"
+            accessibilityLabel="Add attachment or tool"
             style={({ pressed }) => [
-              styles.sendButton,
-              { backgroundColor: colors.text },
-              pressed && { opacity: 0.8 },
+              styles.iconButton,
+              { backgroundColor: colors.surfaceVariant },
+              pressed && { opacity: 0.75 },
             ]}
           >
-            <View style={[styles.stopSquare, { backgroundColor: colors.background }]} />
+            <Ionicons name="add" size={23} color={colors.textSecondary} />
           </Pressable>
-        ) : !canSend && !hasUploading ? (
-          <Pressable
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onVoicePress();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Open voice mode"
-            style={({ pressed }) => [
-              styles.sendButton,
-              { backgroundColor: colors.accentSoft },
-              pressed && { opacity: 0.78 },
-            ]}
-          >
-            <Ionicons name="mic-outline" size={21} color={colors.accent} />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={() => {
-              if (!canSend) return;
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onSend();
-            }}
-            disabled={!canSend}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            style={({ pressed }) => [
-              styles.sendButton,
-              {
-                backgroundColor: canSend ? colors.accent : colors.surfaceVariant,
-              },
-              pressed && canSend && { opacity: 0.85 },
-            ]}
-          >
-            {hasUploading ? (
-              <ActivityIndicator size="small" color={colors.textMuted} />
-            ) : (
-              <Ionicons
-                name="arrow-up"
-                size={20}
-                color={canSend ? colors.accentText : colors.textMuted}
-              />
-            )}
-          </Pressable>
-        )}
+
+          <TextInput
+            ref={inputRef}
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={placeholder}
+            placeholderTextColor={colors.textMuted}
+            multiline
+            maxLength={12000}
+            textAlignVertical="center"
+            style={[styles.input, { color: colors.text }]}
+          />
+
+          {isStreaming ? (
+            <Pressable
+              onPress={() => {
+                hapticMedium();
+                onStop();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Stop generation"
+              style={({ pressed }) => [
+                styles.sendButton,
+                { backgroundColor: colors.text },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <View style={[styles.stopSquare, { backgroundColor: colors.background }]} />
+            </Pressable>
+          ) : !canSend && !hasUploading ? (
+            <Pressable
+              onPress={() => {
+                hapticLight();
+                onVoicePress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open voice mode"
+              style={({ pressed }) => [
+                styles.sendButton,
+                { backgroundColor: colors.accentSoft },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Ionicons name="mic-outline" size={21} color={colors.accent} />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => {
+                if (!canSend) return;
+                hapticLight();
+                onSend();
+              }}
+              disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              style={({ pressed }) => [
+                styles.sendButton,
+                {
+                  backgroundColor: canSend ? colors.accent : colors.surfaceVariant,
+                },
+                pressed && canSend && { opacity: 0.85 },
+              ]}
+            >
+              {hasUploading ? (
+                <ActivityIndicator size="small" color={colors.textMuted} />
+              ) : (
+                <Ionicons
+                  name="arrow-up"
+                  size={20}
+                  color={canSend ? colors.accentText : colors.textMuted}
+                />
+              )}
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -281,19 +360,50 @@ export function ChatComposer({
 
 const styles = StyleSheet.create({
   wrapper: {
-    borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs + 2,
+  },
+  floatingCard: {
+    borderRadius: 28,
+    borderWidth: 1,
+    paddingHorizontal: spacing.xs + 2,
+    paddingVertical: spacing.xs + 2,
+    gap: spacing.xs,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.24,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.xs,
+  },
+  statusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+  },
+  statusChipText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   previewStrip: {
     gap: spacing.sm,
-    paddingBottom: spacing.sm,
-    paddingTop: 4,
-    paddingRight: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: 2,
   },
   thumbCard: {
-    width: 68,
-    height: 68,
+    width: 62,
+    height: 62,
     borderRadius: radius.md,
     borderWidth: 1,
     position: 'relative',
@@ -304,8 +414,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md - 1,
   },
   fileChip: {
-    height: 68,
-    maxWidth: 210,
+    height: 62,
+    maxWidth: 205,
     borderRadius: radius.md,
     borderWidth: 1,
     justifyContent: 'center',
@@ -318,22 +428,22 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   fileIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   fileMeta: {
     flexShrink: 1,
-    maxWidth: 136,
+    maxWidth: 132,
   },
   fileName: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   fileSub: {
-    fontSize: 11.5,
+    fontSize: 11,
     marginTop: 1,
   },
   overlay: {
@@ -355,15 +465,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 3,
   },
-  pill: {
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    borderRadius: 28,
-    borderWidth: 1,
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: spacing.xs + 2,
     gap: spacing.xs + 2,
-    minHeight: 54,
+    minHeight: 46,
   },
   iconButton: {
     width: 42,
@@ -377,9 +483,9 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     lineHeight: 22,
     maxHeight: 140,
-    minHeight: 40,
-    paddingTop: 9,
-    paddingBottom: 9,
+    minHeight: 42,
+    paddingTop: 10,
+    paddingBottom: 10,
     paddingHorizontal: spacing.xs,
   },
   sendButton: {

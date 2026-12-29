@@ -542,6 +542,29 @@ export function deleteChatById(
   });
 }
 
+export function pinChatById(
+  baseUrl: string,
+  token: string,
+  chatId: string
+): Promise<{ _id: string; title: string; pinned: boolean; updatedAt: string }> {
+  return apiRequest(baseUrl, `/chat/${encodeURIComponent(chatId)}/pin`, {
+    method: 'POST',
+    token,
+    body: { pinned: true },
+  });
+}
+
+export function unpinChatById(
+  baseUrl: string,
+  token: string,
+  chatId: string
+): Promise<{ _id: string; title: string; pinned: boolean; updatedAt: string }> {
+  return apiRequest(baseUrl, `/chat/${encodeURIComponent(chatId)}/unpin`, {
+    method: 'POST',
+    token,
+  });
+}
+
 export function generateChatTitleRemote(
   baseUrl: string,
   token: string,

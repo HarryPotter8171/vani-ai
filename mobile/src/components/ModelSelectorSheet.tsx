@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -8,9 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hapticSelection } from '../lib/haptics';
+import { getModelDisplayMeta, sortFlagshipModels } from '../lib/uiHelpers';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/colors';
 import type { ModelInfo, ProviderInfo } from '../types/api';
@@ -27,20 +28,10 @@ interface ModelSelectorSheetProps {
   onRetry: () => void;
 }
 
-const PROVIDER_COLORS: Record<string, string> = {
-  gemini: '#5B8DEF',
-  openai: '#10A37F',
-  anthropic: '#D97757',
-  openrouter: '#8B5CF6',
-  groq: '#F97316',
-  ollama: '#64748B',
-};
-
 export function ModelSelectorSheet({
   visible,
   onClose,
   models,
-  providers,
   selectedModelKey,
   onSelect,
   isLoading,
@@ -50,11 +41,10 @@ export function ModelSelectorSheet({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const providerLabel = (id: string) =>
-    providers.find((p) => p.id === id)?.displayName || id;
+  const sortedModels = useMemo(() => sortFlagshipModels(models), [models]);
 
   const choose = (key: string) => {
-    void Haptics.selectionAsync();
+    hapticSelection();
     onSelect(key);
     onClose();
   };
@@ -73,15 +63,20 @@ export function ModelSelectorSheet({
           style={[
             styles.sheet,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.borderSubtle,
               paddingBottom: Math.max(insets.bottom, spacing.lg),
             },
           ]}
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Choose model</Text>
+            <View>
+              <Text style={[styles.title, { color: colors.text }]}>Choose model</Text>
+              <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
+                Switch intelligence anytime mid-chat
+              </Text>
+            </View>
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
@@ -96,33 +91,44 @@ export function ModelSelectorSheet({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContent}
           >
-            {/* Auto-routing option */}
+            {/* Auto Smart Routing card */}
             <Pressable
               onPress={() => choose('auto')}
               style={({ pressed }) => [
-                styles.row,
+                styles.autoCard,
                 {
                   backgroundColor:
-                    selectedModelKey === 'auto' ? colors.accentSoft : 'transparent',
+                    selectedModelKey === 'auto' ? colors.accentSoft : colors.surface,
                   borderColor:
                     selectedModelKey === 'auto' ? colors.accent : colors.borderSubtle,
                 },
-                pressed && { opacity: 0.8 },
+                pressed && { opacity: 0.82 },
               ]}
             >
               <View style={[styles.iconBox, { backgroundColor: colors.accentSoft }]}>
-                <Ionicons name="sparkles" size={18} color={colors.accent} />
+                <Ionicons name="sparkles" size={20} color={colors.accent} />
               </View>
               <View style={styles.rowBody}>
-                <Text style={[styles.modelName, { color: colors.text }]}>Auto</Text>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.modelName, { color: colors.text }]}>Auto</Text>
+                  <View style={[styles.tagPill, { backgroundColor: colors.accentSoft }]}>
+                    <Text style={[styles.tagText, { color: colors.accent }]}>
+                      Smart Routing
+                    </Text>
+                  </View>
+                </View>
                 <Text style={[styles.modelDesc, { color: colors.textMuted }]}>
-                  Best model selected for each request
+                  Picks the best model for coding, reasoning & writing
                 </Text>
               </View>
               {selectedModelKey === 'auto' ? (
                 <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
               ) : null}
             </Pressable>
+
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+              Flagship Models
+            </Text>
 
             {isLoading ? (
               <View style={styles.stateBox}>
@@ -142,9 +148,9 @@ export function ModelSelectorSheet({
                 </Pressable>
               </View>
             ) : (
-              models.map((m) => {
+              sortedModels.map((m) => {
                 const selected = selectedModelKey === m.key;
-                const badgeColor = PROVIDER_COLORS[m.provider] || colors.accent;
+                const meta = getModelDisplayMeta(m);
                 return (
                   <Pressable
                     key={m.key}
@@ -152,20 +158,20 @@ export function ModelSelectorSheet({
                     style={({ pressed }) => [
                       styles.row,
                       {
-                        backgroundColor: selected ? colors.accentSoft : 'transparent',
+                        backgroundColor: selected ? colors.accentSoft : colors.surface,
                         borderColor: selected ? colors.accent : colors.borderSubtle,
                       },
-                      pressed && { opacity: 0.8 },
+                      pressed && { opacity: 0.82 },
                     ]}
                   >
                     <View
                       style={[
                         styles.providerDot,
-                        { backgroundColor: `${badgeColor}24` },
+                        { backgroundColor: `${meta.accent}22` },
                       ]}
                     >
                       <View
-                        style={[styles.dotInner, { backgroundColor: badgeColor }]}
+                        style={[styles.dotInner, { backgroundColor: meta.accent }]}
                       />
                     </View>
                     <View style={styles.rowBody}>
@@ -174,27 +180,30 @@ export function ModelSelectorSheet({
                           style={[styles.modelName, { color: colors.text }]}
                           numberOfLines={1}
                         >
-                          {m.displayName}
+                          {meta.shortName}
                         </Text>
-                        <View
-                          style={[
-                            styles.badge,
-                            { backgroundColor: `${badgeColor}20` },
-                          ]}
-                        >
-                          <Text style={[styles.badgeText, { color: badgeColor }]}>
-                            {providerLabel(m.provider)}
-                          </Text>
-                        </View>
                       </View>
-                      {m.capabilities && m.capabilities.length > 0 ? (
-                        <Text
-                          style={[styles.modelDesc, { color: colors.textMuted }]}
-                          numberOfLines={1}
-                        >
-                          {m.capabilities.slice(0, 3).join(' · ')}
-                        </Text>
-                      ) : null}
+                      <View style={styles.tagsRow}>
+                        {meta.tags.map((tag) => (
+                          <View
+                            key={tag}
+                            style={[
+                              styles.tagPill,
+                              { backgroundColor: `${meta.accent}1A` },
+                            ]}
+                          >
+                            <Text style={[styles.tagText, { color: meta.accent }]}>
+                              {tag}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                      <Text
+                        style={[styles.modelDesc, { color: colors.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {meta.subtitle}
+                      </Text>
                     </View>
                     {selected ? (
                       <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
@@ -219,9 +228,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '72%',
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    maxHeight: '78%',
+    borderTopLeftRadius: radius.xl + 4,
+    borderTopRightRadius: radius.xl + 4,
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
@@ -243,9 +252,13 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
   },
+  headerSubtitle: {
+    fontSize: 12.5,
+    marginTop: 2,
+  },
   closeBtn: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: -spacing.sm,
@@ -254,38 +267,56 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingBottom: spacing.md,
   },
+  sectionLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginTop: spacing.sm,
+    marginLeft: 2,
+  },
+  autoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 72,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: spacing.md,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 58,
+    minHeight: 68,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radius.md,
+    paddingVertical: spacing.sm + 4,
+    borderRadius: radius.lg,
     borderWidth: 1,
     gap: spacing.md,
   },
   iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   providerDot: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dotInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
   },
   rowBody: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   nameRow: {
     flexDirection: 'row',
@@ -293,21 +324,27 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     flexWrap: 'wrap',
   },
+  tagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
   modelName: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
   },
-  badge: {
+  tagPill: {
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
   },
-  badgeText: {
-    fontSize: 11,
+  tagText: {
+    fontSize: 10.5,
     fontWeight: '700',
+    letterSpacing: 0.2,
   },
   modelDesc: {
-    fontSize: 12.5,
+    fontSize: 12,
   },
   stateBox: {
     alignItems: 'center',

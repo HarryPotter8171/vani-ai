@@ -25,6 +25,7 @@ const THEME_OPTIONS: Array<{
 }> = [
   { mode: 'system', label: 'System', icon: 'phone-portrait-outline' },
   { mode: 'dark', label: 'Dark', icon: 'moon-outline' },
+  { mode: 'amoled', label: 'AMOLED', icon: 'contrast-outline' },
   { mode: 'light', label: 'Light', icon: 'sunny-outline' },
 ];
 
