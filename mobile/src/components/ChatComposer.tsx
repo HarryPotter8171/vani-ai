@@ -25,6 +25,7 @@ interface ChatComposerProps {
   onSend: () => void;
   onStop: () => void;
   onAttachPress: () => void;
+  onVoicePress: () => void;
   isStreaming: boolean;
   keyboardOpen: boolean;
   attachments: PendingAttachment[];
@@ -40,6 +41,7 @@ export function ChatComposer({
   onSend,
   onStop,
   onAttachPress,
+  onVoicePress,
   isStreaming,
   keyboardOpen,
   attachments,
@@ -226,6 +228,22 @@ export function ChatComposer({
             ]}
           >
             <View style={[styles.stopSquare, { backgroundColor: colors.background }]} />
+          </Pressable>
+        ) : !canSend && !hasUploading ? (
+          <Pressable
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onVoicePress();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Open voice mode"
+            style={({ pressed }) => [
+              styles.sendButton,
+              { backgroundColor: colors.accentSoft },
+              pressed && { opacity: 0.78 },
+            ]}
+          >
+            <Ionicons name="mic-outline" size={21} color={colors.accent} />
           </Pressable>
         ) : (
           <Pressable

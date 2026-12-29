@@ -273,4 +273,24 @@ describe("Deep Research: list history", () => {
     expect(res.body).toHaveLength(2);
     expect(res.body.every((r) => ["alice query 1", "alice query 2"].includes(r.query))).toBe(true);
   });
+
+  it("deletes only the caller's own research run (IDOR safe)", async () => {
+    const alice = await createAuthedUser();
+    const bob = await createAuthedUser();
+    await Research.create({ sessionId: "del-1", user: alice.user._id, query: "to delete", status: "completed" });
+
+    const forbidden = await request(app)
+      .delete("/api/research/sessions/del-1")
+      .set("Authorization", bob.authHeader);
+    expect(forbidden.status).toBe(404);
+
+    const ok = await request(app)
+      .delete("/api/research/sessions/del-1")
+      .set("Authorization", alice.authHeader);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ deleted: true, id: "del-1" });
+
+    const missing = await Research.findOne({ sessionId: "del-1" });
+    expect(missing).toBeNull();
+  });
 });

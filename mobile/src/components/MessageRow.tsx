@@ -138,17 +138,21 @@ export const MessageRow = React.memo(function MessageRow({
   message,
   isLastAssistant,
   isBusy,
+  isSpeaking,
   apiBaseUrl,
   authToken,
   onRegenerate,
+  onToggleSpeak,
   onOpenImage,
 }: {
   message: ChatMessage;
   isLastAssistant: boolean;
   isBusy: boolean;
+  isSpeaking: boolean;
   apiBaseUrl: string;
   authToken: string | null;
   onRegenerate: () => void;
+  onToggleSpeak: (message: ChatMessage) => void;
   onOpenImage: (preview: ImagePreviewItem) => void;
 }) {
   const { colors } = useTheme();
@@ -299,17 +303,35 @@ export const MessageRow = React.memo(function MessageRow({
       {!message.isStreaming && (message.content || message.error || imageAtts.length > 0) ? (
         <View style={styles.actionsRow}>
           {message.content ? (
-            <Pressable
-              onPress={() => {
-                void handleCopy();
-              }}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Copy response"
-              style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.65 }]}
-            >
-              <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
-            </Pressable>
+            <>
+              <Pressable
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  onToggleSpeak(message);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={isSpeaking ? 'Stop reading' : 'Listen to response'}
+                style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.65 }]}
+              >
+                <Ionicons
+                  name={isSpeaking ? 'stop-circle-outline' : 'volume-high-outline'}
+                  size={18}
+                  color={isSpeaking ? colors.accent : colors.textMuted}
+                />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void handleCopy();
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Copy response"
+                style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.65 }]}
+              >
+                <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+              </Pressable>
+            </>
           ) : null}
           {isLastAssistant && !isBusy ? (
             <Pressable

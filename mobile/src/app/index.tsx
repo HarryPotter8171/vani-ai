@@ -64,6 +64,8 @@ import {
 import { ImageLightboxModal } from '../components/ImageLightboxModal';
 import { MessageRow } from '../components/MessageRow';
 import { ModelSelectorSheet } from '../components/ModelSelectorSheet';
+import { VoiceModeModal } from '../components/VoiceModeModal';
+import { playMessageReadAloud, stopActiveAudio } from '../lib/ttsPlayer';
 import type {
   ChatMessage,
   ChatSummary,
@@ -98,6 +100,10 @@ export default function ChatScreen() {
 
   // Full-screen image viewer
   const [lightboxImage, setLightboxImage] = useState<ImagePreviewItem | null>(null);
+
+  // Voice Mode & TTS read-aloud
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
 
   // Drawer & chat history
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -137,6 +143,7 @@ export default function ChatScreen() {
     return () => {
       streamRef.current?.abort();
       streamRef.current = null;
+      stopActiveAudio();
     };
   }, []);
 
@@ -199,6 +206,10 @@ export default function ChatScreen() {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (voiceOpen) {
+        setVoiceOpen(false);
+        return true;
+      }
       if (lightboxImage) {
         setLightboxImage(null);
         return true;
@@ -238,6 +249,7 @@ export default function ChatScreen() {
     });
     return () => sub.remove();
   }, [
+    voiceOpen,
     lightboxImage,
     attachmentsOpen,
     modelSheetOpen,
@@ -496,6 +508,8 @@ export default function ChatScreen() {
   }, []);
 
   const handleNewChat = useCallback(() => {
+    stopActiveAudio();
+    setSpeakingMessageId(null);
     streamRef.current?.abort();
     streamRef.current = null;
     setIsStreaming(false);
@@ -506,6 +520,51 @@ export default function ChatScreen() {
     stickToBottomRef.current = true;
     setShowScrollFab(false);
   }, []);
+
+  const handleToggleSpeak = useCallback(
+    async (msg: ChatMessage) => {
+      if (!token || !msg.content.trim()) return;
+      if (speakingMessageId === msg.id) {
+        stopActiveAudio();
+        setSpeakingMessageId(null);
+        return;
+      }
+      setSpeakingMessageId(msg.id);
+      try {
+        await playMessageReadAloud({
+          baseUrl: apiBaseUrl,
+          token,
+          text: msg.content,
+          messageId: msg.id,
+          onFinished: () => {
+            setSpeakingMessageId((curr) => (curr === msg.id ? null : curr));
+          },
+        });
+      } catch (err) {
+        setSpeakingMessageId((curr) => (curr === msg.id ? null : curr));
+        if ((err as { status?: number })?.status === 401) {
+          await handleUnauthorized();
+          return;
+        }
+        showToast(err instanceof Error ? err.message : 'Unable to play audio', 'error');
+      }
+    },
+    [apiBaseUrl, token, speakingMessageId, handleUnauthorized, showToast]
+  );
+
+  const handleVoiceTurnComplete = useCallback(
+    (turn: { userText: string; assistantText: string; chatId?: string | null }) => {
+      setMessages((prev) => [
+        ...prev,
+        { id: makeLocalId('u'), role: 'user', content: turn.userText },
+        { id: makeLocalId('a'), role: 'assistant', content: turn.assistantText },
+      ]);
+      if (turn.chatId) setActiveChatId(turn.chatId);
+      scrollToBottom(true);
+      void refreshChats();
+    },
+    [scrollToBottom, refreshChats]
+  );
 
   const handleSelectChat = useCallback(
     async (chatId: string) => {
@@ -1057,9 +1116,13 @@ export default function ChatScreen() {
                   message={item}
                   isLastAssistant={item.id === lastAssistantId}
                   isBusy={isStreaming}
+                  isSpeaking={speakingMessageId === item.id}
                   apiBaseUrl={apiBaseUrl}
                   authToken={token}
                   onRegenerate={handleRegenerate}
+                  onToggleSpeak={(msg) => {
+                    void handleToggleSpeak(msg);
+                  }}
                   onOpenImage={setLightboxImage}
                 />
               )}
@@ -1098,6 +1161,12 @@ export default function ChatScreen() {
             Keyboard.dismiss();
             setAttachmentsOpen(true);
           }}
+          onVoicePress={() => {
+            stopActiveAudio();
+            setSpeakingMessageId(null);
+            Keyboard.dismiss();
+            setVoiceOpen(true);
+          }}
           isStreaming={isStreaming}
           keyboardOpen={keyboardOpen}
           attachments={pendingAttachments}
@@ -1125,9 +1194,25 @@ export default function ChatScreen() {
         }}
         onNewChat={handleNewChat}
         onLongPressChat={(chat) => setOptionsChat(chat)}
+        onOpenResearch={() => router.push('/research')}
         onOpenMemory={() => router.push('/memory')}
         onOpenSettings={() => router.push('/settings')}
         user={user}
+      />
+
+      <VoiceModeModal
+        visible={voiceOpen}
+        onClose={() => setVoiceOpen(false)}
+        apiBaseUrl={apiBaseUrl}
+        token={token}
+        chatId={activeChatId}
+        modelKey={selectedModelKey}
+        existingMessages={messages
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .filter((m) => m.content.trim().length > 0)
+          .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))}
+        onTurnComplete={handleVoiceTurnComplete}
+        onUnauthorized={handleUnauthorized}
       />
 
       {/* Sheets & Dialogs */}

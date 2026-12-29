@@ -123,6 +123,31 @@ jobs:
           path: frontend/coverage
           retention-days: 14
 
+  # --- Mobile: Expo / React Native TypeScript + unit tests ------------------
+  mobile-checks:
+    name: Mobile checks (typecheck & unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Type-check mobile app
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+      - name: Run mobile unit tests
+        working-directory: mobile
+        run: npm test
+
   # --- Build: backend syntax check + frontend production build --------------
   build:
     name: Build

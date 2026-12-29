@@ -211,3 +211,115 @@ export interface MemoryListResponse {
   limit: number;
   offset: number;
 }
+
+// --- Voice & TTS -------------------------------------------------------------
+
+export type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
+
+export interface VoiceSession {
+  id: string;
+  mode?: string;
+  state?: string;
+  voice?: string;
+  speed?: number;
+  language?: string;
+  muted?: boolean;
+}
+
+export interface VoiceSttResponse {
+  transcript: string;
+  language?: string;
+  durationSec?: number;
+}
+
+export interface VoiceTtsResponse {
+  audioBase64: string;
+  mimeType: string;
+  format?: string;
+  sampleRate?: number;
+  voice?: string;
+  charCount?: number;
+}
+
+// --- Deep Research -----------------------------------------------------------
+
+export type ResearchStatus =
+  | 'idle'
+  | 'planning'
+  | 'searching'
+  | 'reading'
+  | 'synthesizing'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface ResearchSource {
+  id?: string | number;
+  url: string;
+  title?: string;
+  snippet?: string;
+  domain?: string;
+  score?: number;
+}
+
+export interface ResearchTimelineEntry {
+  kind?: string;
+  label?: string;
+  detail?: string;
+  status?: string;
+  timestamp?: number;
+}
+
+export interface ResearchSummary {
+  id: string;
+  query: string;
+  status: ResearchStatus | string;
+  progress?: number;
+  confidence?: number | null;
+  chatId?: string | null;
+  updatedAt?: string;
+}
+
+export interface ResearchDetail {
+  id: string;
+  query: string;
+  chatId?: string | null;
+  status: ResearchStatus | string;
+  phase?: string;
+  progress?: number;
+  plan?: unknown;
+  sources?: ResearchSource[];
+  timeline?: ResearchTimelineEntry[];
+  citations?: Array<{ id?: number | string; url?: string; title?: string }>;
+  followUpQuestions?: string[];
+  report?: string;
+  confidence?: number | null;
+  error?: string | null;
+  updatedAt?: string | number;
+}
+
+export interface ResearchSseEvent {
+  type?: string;
+  sessionId?: string;
+  chatId?: string;
+  query?: string;
+  status?: string;
+  phase?: string;
+  detail?: string;
+  progress?: number;
+  source?: ResearchSource;
+  sources?: ResearchSource[];
+  entry?: ResearchTimelineEntry;
+  delta?: string;
+  text?: string;
+  report?: string;
+  citations?: Array<{ id?: number | string; url?: string; title?: string }>;
+  followUpQuestions?: string[];
+  confidence?: number | null;
+  done?: boolean;
+  error?: string;
+  reason?: string;
+}
+

@@ -10,7 +10,13 @@ import type {
   MemoryListResponse,
   MessageAttachment,
   ModelsResponse,
+  ResearchDetail,
+  ResearchSseEvent,
+  ResearchSummary,
   UploadedFileMeta,
+  VoiceSession,
+  VoiceSttResponse,
+  VoiceTtsResponse,
 } from '../types/api';
 
 export class ApiError extends Error {
@@ -254,6 +260,245 @@ export function deleteMemoryItem(
   });
 }
 
+// --- Voice & TTS -------------------------------------------------------------
+
+export function createVoiceSession(
+  baseUrl: string,
+  token: string,
+  payload?: { chatId?: string | null; mode?: string }
+): Promise<{ session: VoiceSession }> {
+  return apiRequest(baseUrl, '/voice/session', {
+    method: 'POST',
+    token,
+    body: {
+      mode: payload?.mode || 'push-to-talk',
+      ...(payload?.chatId ? { chatId: payload.chatId } : {}),
+    },
+  });
+}
+
+export function deleteVoiceSession(
+  baseUrl: string,
+  token: string,
+  sessionId: string
+): Promise<unknown> {
+  return apiRequest(baseUrl, `/voice/session/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export function interruptVoiceSession(
+  baseUrl: string,
+  token: string,
+  sessionId: string
+): Promise<unknown> {
+  return apiRequest(baseUrl, '/voice/interrupt', {
+    method: 'POST',
+    token,
+    body: { sessionId },
+  });
+}
+
+export async function transcribeVoiceAudio(
+  baseUrl: string,
+  token: string,
+  params: { uri: string; mimeType: string; name?: string; sessionId?: string }
+): Promise<VoiceSttResponse> {
+  const form = new FormData();
+  form.append('audio', {
+    uri: params.uri,
+    name: params.name || `voice-${Date.now()}.m4a`,
+    type: params.mimeType || 'audio/mp4',
+  } as unknown as Blob);
+  if (params.sessionId) {
+    form.append('sessionId', params.sessionId);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/voice/stt`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: form,
+    });
+  } catch {
+    throw new ApiError('Unable to reach voice transcription service.', 0, 'NETWORK_ERROR');
+  }
+
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      json = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      json = null;
+    }
+  }
+  if (!res.ok) {
+    const message =
+      (typeof json?.error === 'string' && json.error) ||
+      `Transcription failed (${res.status})`;
+    const code = typeof json?.code === 'string' ? json.code : undefined;
+    throw new ApiError(message, res.status, code);
+  }
+  return (json as unknown as VoiceSttResponse) ?? { transcript: '' };
+}
+
+export function synthesizeVoiceTts(
+  baseUrl: string,
+  token: string,
+  payload: { text: string; sessionId?: string }
+): Promise<VoiceTtsResponse> {
+  return apiRequest<VoiceTtsResponse>(baseUrl, '/voice/tts', {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+// --- Deep Research -----------------------------------------------------------
+
+export function listResearchRuns(
+  baseUrl: string,
+  token: string
+): Promise<ResearchSummary[]> {
+  return apiRequest<ResearchSummary[]>(baseUrl, '/research', { token });
+}
+
+export function getResearchRun(
+  baseUrl: string,
+  token: string,
+  sessionId: string
+): Promise<ResearchDetail> {
+  return apiRequest<ResearchDetail>(
+    baseUrl,
+    `/research/sessions/${encodeURIComponent(sessionId)}`,
+    { token }
+  );
+}
+
+export function cancelResearchRun(
+  baseUrl: string,
+  token: string,
+  sessionId: string
+): Promise<{ ok: boolean; status: string }> {
+  return apiRequest(
+    baseUrl,
+    `/research/sessions/${encodeURIComponent(sessionId)}/cancel`,
+    { method: 'POST', token, body: { reason: 'Cancelled by user' } }
+  );
+}
+
+export function deleteResearchRun(
+  baseUrl: string,
+  token: string,
+  sessionId: string
+): Promise<{ deleted: boolean; id: string }> {
+  return apiRequest(
+    baseUrl,
+    `/research/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'DELETE', token }
+  );
+}
+
+export function streamResearchRun(params: {
+  baseUrl: string;
+  token: string;
+  query: string;
+  onEvent: (event: ResearchSseEvent) => void;
+  onError: (err: ApiError) => void;
+  onComplete: () => void;
+}): StreamHandle {
+  const xhr = new XMLHttpRequest();
+  const parser = new SseParser();
+  let lastProcessedLength = 0;
+  let aborted = false;
+  let settled = false;
+
+  const finishOnce = (cb: () => void) => {
+    if (settled) return;
+    settled = true;
+    cb();
+  };
+
+  const drain = (flush: boolean) => {
+    if (aborted) return;
+    const text = xhr.responseText || '';
+    if (text.length > lastProcessedLength) {
+      const slice = text.slice(lastProcessedLength);
+      lastProcessedLength = text.length;
+      for (const evt of parser.push(slice)) {
+        params.onEvent(evt as unknown as ResearchSseEvent);
+      }
+    }
+    if (flush) {
+      for (const evt of parser.flush()) {
+        params.onEvent(evt as unknown as ResearchSseEvent);
+      }
+    }
+  };
+
+  xhr.open('POST', `${params.baseUrl}/research/run`, true);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.setRequestHeader('Accept', 'text/event-stream');
+  xhr.setRequestHeader('Authorization', `Bearer ${params.token}`);
+
+  xhr.onprogress = () => {
+    if (xhr.status >= 200 && xhr.status < 300) drain(false);
+  };
+
+  xhr.onreadystatechange = () => {
+    if (xhr.readyState !== XMLHttpRequest.DONE || aborted) return;
+    if (xhr.status === 0) {
+      finishOnce(() =>
+        params.onError(new ApiError('Connection lost during research.', 0, 'NETWORK_ERROR'))
+      );
+      return;
+    }
+    if (xhr.status < 200 || xhr.status >= 300) {
+      let message = `Research request failed (${xhr.status})`;
+      let code: string | undefined;
+      try {
+        const parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+        if (typeof parsed.error === 'string') message = parsed.error;
+        if (typeof parsed.code === 'string') code = parsed.code;
+      } catch {
+        /* ignore */
+      }
+      finishOnce(() => params.onError(new ApiError(message, xhr.status, code)));
+      return;
+    }
+    drain(true);
+    finishOnce(() => params.onComplete());
+  };
+
+  xhr.onerror = () => {
+    if (aborted) return;
+    finishOnce(() =>
+      params.onError(new ApiError('Unable to reach research service.', 0, 'NETWORK_ERROR'))
+    );
+  };
+
+  xhr.send(JSON.stringify({ query: params.query }));
+
+  return {
+    abort: () => {
+      if (settled || aborted) return;
+      aborted = true;
+      settled = true;
+      try {
+        xhr.abort();
+      } catch {
+        /* ignore */
+      }
+    },
+  };
+}
+
 // --- Chats -------------------------------------------------------------------
 
 export function fetchChatList(
@@ -323,6 +568,7 @@ export interface StreamChatParams {
   fileIds?: string[];
   chatId?: string | null;
   model?: string | null;
+  voiceMode?: boolean;
   onEvent: (event: ChatSseEvent) => void;
   onError: (err: ApiError) => void;
   onComplete: () => void;
@@ -429,6 +675,7 @@ export function streamChat(params: StreamChatParams): StreamHandle {
   if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
   if (params.chatId) payload.chatId = params.chatId;
   if (params.model && params.model !== 'auto') payload.model = params.model;
+  if (params.voiceMode) payload.voiceMode = true;
 
   xhr.send(JSON.stringify(payload));
 

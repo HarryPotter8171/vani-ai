@@ -39,6 +39,7 @@ interface ChatHistoryDrawerProps {
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onLongPressChat: (chat: ChatSummary) => void;
+  onOpenResearch: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
   user: AuthUser | null;
@@ -56,6 +57,7 @@ export function ChatHistoryDrawer({
   onSelectChat,
   onNewChat,
   onLongPressChat,
+  onOpenResearch,
   onOpenMemory,
   onOpenSettings,
   user,
@@ -289,6 +291,26 @@ export function ChatHistoryDrawer({
           />
 
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onOpenChange(false);
+                onOpenResearch();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open deep research"
+              style={({ pressed }) => [
+                styles.navFooterRow,
+                pressed && { backgroundColor: colors.surfaceVariant },
+              ]}
+            >
+              <Ionicons name="globe-outline" size={20} color="#10A37F" />
+              <Text style={[styles.navFooterLabel, { color: colors.text }]}>
+                Deep Research
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </Pressable>
+
             <Pressable
               onPress={() => {
                 void Haptics.selectionAsync();

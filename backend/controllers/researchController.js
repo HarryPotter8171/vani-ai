@@ -419,3 +419,29 @@ export const listResearch = async (req, res) => {
     res.status(500).json({ error: "Unable to list research" });
   }
 };
+
+/**
+ * DELETE /api/research/sessions/:sessionId — delete a saved research run owned by the user.
+ */
+export const deleteResearch = async (req, res) => {
+  try {
+    const live = getResearchSession(req.params.sessionId);
+    if (live && researchOwnedBy(live, req.user.id) && !live.isTerminal) {
+      live.cancel("Deleted by user");
+    }
+    const deleted = await Research.findOneAndDelete({
+      sessionId: req.params.sessionId,
+      user: req.user._id,
+    });
+    if (!deleted && !live) {
+      return res.status(404).json({ error: "Research session not found" });
+    }
+    if (!deleted && live && !researchOwnedBy(live, req.user.id)) {
+      return res.status(404).json({ error: "Research session not found" });
+    }
+    return res.json({ deleted: true, id: req.params.sessionId });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: "Unable to delete research session" });
+  }
+};

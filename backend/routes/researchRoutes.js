@@ -7,6 +7,7 @@ import {
   pauseResearch,
   resumeResearch,
   cancelResearch,
+  deleteResearch,
   listResearch,
   researchRunRateLimit,
 } from "../controllers/researchController.js";
@@ -26,5 +27,6 @@ router.get("/sessions/:sessionId", getResearch);
 router.post("/sessions/:sessionId/pause", pauseResearch);
 router.post("/sessions/:sessionId/resume", resumeResearch);
 router.post("/sessions/:sessionId/cancel", cancelResearch);
+router.delete("/sessions/:sessionId", deleteResearch);
 
 export default router;
