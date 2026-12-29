@@ -30,7 +30,7 @@ export function getGeminiLiveClient() {
       liveAi = buildMockGeminiClient();
     } else if (resolveGeminiAuthMode() === "api-key") {
       const apiKey = getGeminiApiKey();
-      liveAi = new GoogleGenAI({ apiKey });
+      liveAi = new GoogleGenAI({ apiKey, vertexai: false });
     } else {
       const config = buildGoogleGenAIOptions({ apiVersion: LIVE_API_VERSION });
       liveAi = new GoogleGenAI(config);

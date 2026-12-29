@@ -23,6 +23,8 @@ export interface OpenAICompatibleConfig {
   defaultHeaders?: () => Record<string, string>;
   /** When true, treat missing API key as OK if base URL is set (Ollama). */
   allowMissingKey?: boolean;
+  /** When true, require baseURLEnv to be explicitly set (never assume localhost). */
+  requireExplicitBaseURL?: boolean;
 }
 
 function resolveBaseURL(cfg: OpenAICompatibleConfig): string | undefined {
@@ -40,6 +42,11 @@ export function createOpenAICompatibleProvider(
   }
 
   function isConfigured(): boolean {
+    if (cfg.requireExplicitBaseURL) {
+      const explicit = cfg.baseURLEnv ? (process.env[cfg.baseURLEnv] || "").trim() : "";
+      if (!explicit) return false;
+      return cfg.allowMissingKey ? true : Boolean(getApiKey());
+    }
     const key = getApiKey();
     const base = resolveBaseURL(cfg);
     if (cfg.allowMissingKey) return Boolean(base || key);

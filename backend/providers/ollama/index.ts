@@ -8,6 +8,7 @@ export function createOllamaProvider() {
     baseURLEnv: "OLLAMA_BASE_URL",
     defaultBaseURL: "http://127.0.0.1:11434/v1",
     allowMissingKey: true,
+    requireExplicitBaseURL: true,
     models: [
       {
         id: "llama3.2",

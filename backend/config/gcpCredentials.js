@@ -24,17 +24,63 @@ export function hasVertexConfig(env = process.env) {
   );
 }
 
+let loggedVertexFallback = false;
+
+/**
+ * True when usable Vertex AI credentials are present in env:
+ * - GOOGLE_CREDENTIALS_JSON / GOOGLE_APPLICATION_CREDENTIALS_JSON (non-empty)
+ * - GOOGLE_APPLICATION_CREDENTIALS as valid inline service-account JSON
+ * - GOOGLE_APPLICATION_CREDENTIALS pointing to an existing readable file
+ */
+export function hasUsableVertexCredentials(env = process.env) {
+  if (String(env.GOOGLE_CREDENTIALS_JSON || "").trim()) return true;
+  if (String(env.GOOGLE_APPLICATION_CREDENTIALS_JSON || "").trim()) return true;
+
+  const credPath = String(env.GOOGLE_APPLICATION_CREDENTIALS || "").trim();
+  if (!credPath) return false;
+  if (credPath.startsWith("{")) {
+    try {
+      parseGcpServiceAccountJson(credPath, "GOOGLE_APPLICATION_CREDENTIALS");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    return fs.existsSync(credPath);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolve Gemini authentication mode from GOOGLE_GENAI_USE_VERTEXAI and env:
- *   - "true" / "1"  → "vertex"
  *   - "false" / "0" → "api-key"
+ *   - "true" / "1"  → "vertex" (falls back to "api-key" with warning when
+ *                     Vertex project/location are set without usable credentials
+ *                     and GEMINI_API_KEY / GOOGLE_API_KEY is available)
  *   - unset         → "api-key" when GEMINI_API_KEY/GOOGLE_API_KEY is set, else "vertex"
  * @returns {"api-key" | "vertex"}
  */
 export function resolveGeminiAuthMode(env = process.env) {
   const flag = String(env.GOOGLE_GENAI_USE_VERTEXAI || "").trim().toLowerCase();
   if (flag === "false" || flag === "0") return "api-key";
-  if (flag === "true" || flag === "1") return "vertex";
+  if (flag === "true" || flag === "1") {
+    if (
+      hasVertexConfig(env) &&
+      !hasUsableVertexCredentials(env) &&
+      hasGeminiApiKey(env)
+    ) {
+      if (!loggedVertexFallback) {
+        loggedVertexFallback = true;
+        logger.warn(
+          "[gcp] GOOGLE_GENAI_USE_VERTEXAI=true but no usable Vertex credentials were found; falling back to GEMINI_API_KEY/GOOGLE_API_KEY api-key mode"
+        );
+      }
+      return "api-key";
+    }
+    return "vertex";
+  }
   return hasGeminiApiKey(env) ? "api-key" : "vertex";
 }
 

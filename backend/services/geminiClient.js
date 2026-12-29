@@ -19,7 +19,7 @@ export function getGeminiClient() {
       ai = buildMockGeminiClient();
     } else if (resolveGeminiAuthMode() === "api-key") {
       const apiKey = getGeminiApiKey();
-      ai = new GoogleGenAI({ apiKey });
+      ai = new GoogleGenAI({ apiKey, vertexai: false });
     } else {
       ai = new GoogleGenAI(buildGoogleGenAIOptions({ apiVersion: "v1" }));
     }
