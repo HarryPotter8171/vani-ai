@@ -8,6 +8,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
+      "includeFiles": "{agents,billing,browser,config,controllers,mcp,middleware,models,providers,router,routes,services,tools,utils}/**/*.ts",
       "excludeFiles": "{tests/**,coverage/**,uploads/**,keys/**,.browser-data/**,.code-interpreter/**,scripts/**,*.md}"
     }
   },
