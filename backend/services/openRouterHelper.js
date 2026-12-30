@@ -13,7 +13,14 @@ export function hasOpenRouterKey(env = process.env) {
 export function getOpenRouterHelperModel(env = process.env) {
   return (
     String(env.OPENROUTER_HELPER_MODEL || "").trim() ||
-    "google/gemini-2.5-flash"
+    "google/gemini-3.1-flash-lite"
+  );
+}
+
+export function getOpenRouterImageModel(env = process.env) {
+  return (
+    String(env.OPENROUTER_IMAGE_MODEL || "").trim() ||
+    "google/gemini-3.1-flash-image"
   );
 }
 
@@ -195,4 +202,153 @@ export async function streamOpenRouterText({
   }
 
   return fullText;
+}
+
+/**
+ * Extract the first generated image (data URI or remote URL) + companion text
+ * from an OpenRouter chat/completions response with `modalities: ["image", "text"]`.
+ */
+export function extractOpenRouterImagePayload(data) {
+  const message = data?.choices?.[0]?.message || {};
+  const candidates = [];
+
+  if (Array.isArray(message.images)) {
+    for (const img of message.images) {
+      if (typeof img === "string") candidates.push(img);
+      else if (img?.image_url?.url) candidates.push(img.image_url.url);
+      else if (img?.url) candidates.push(img.url);
+    }
+  }
+
+  let modelText = "";
+  if (typeof message.content === "string") {
+    modelText = message.content.trim();
+  } else if (Array.isArray(message.content)) {
+    const texts = [];
+    for (const part of message.content) {
+      if (typeof part === "string") texts.push(part);
+      else if (part?.type === "text" && part.text) texts.push(part.text);
+      else if (part?.type === "image_url" && part.image_url?.url) {
+        candidates.push(part.image_url.url);
+      }
+    }
+    modelText = texts.join("\n").trim();
+  }
+
+  const imageUrl = candidates.find(
+    (u) => typeof u === "string" && u.trim().length > 0
+  );
+  if (!imageUrl) {
+    return {
+      ok: false,
+      modelText: modelText || undefined,
+      error:
+        (modelText && modelText.slice(0, 280)) ||
+        "Image generation returned no image.",
+    };
+  }
+
+  const dataUriMatch = imageUrl.match(/^data:([^;]+);base64,([\s\S]+)$/i);
+  if (dataUriMatch) {
+    return {
+      ok: true,
+      mimeType: dataUriMatch[1].toLowerCase(),
+      imageBase64: dataUriMatch[2].replace(/\s+/g, ""),
+      modelText: modelText || undefined,
+    };
+  }
+
+  if (/^https?:\/\//i.test(imageUrl)) {
+    return {
+      ok: true,
+      remoteUrl: imageUrl,
+      modelText: modelText || undefined,
+    };
+  }
+
+  return {
+    ok: false,
+    modelText: modelText || undefined,
+    error: "Image generation returned an unsupported image format.",
+  };
+}
+
+/**
+ * Generate or edit an image via OpenRouter (`google/gemini-3.1-flash-image`).
+ * Supports text-to-image and image-to-image editing via optional `imageDataUri`.
+ */
+export async function generateOpenRouterImage({
+  prompt,
+  imageDataUri,
+  aspectRatio,
+  model,
+  signal,
+} = {}) {
+  if (!hasOpenRouterKey()) {
+    throw new Error("OPENROUTER_API_KEY is not configured");
+  }
+
+  const resolvedModel = model || getOpenRouterImageModel();
+  const aspectHint = aspectRatio
+    ? ` Use a ${aspectRatio} aspect ratio composition.`
+    : "";
+  const content = imageDataUri
+    ? [
+        { type: "image_url", image_url: { url: imageDataUri } },
+        { type: "text", text: String(prompt || "") },
+      ]
+    : `Generate an image for this request.${aspectHint}\n\n${String(prompt || "")}`;
+
+  const res = await fetch(OPENROUTER_API_URL, {
+    method: "POST",
+    headers: buildHeaders(),
+    body: JSON.stringify({
+      model: resolvedModel,
+      messages: [{ role: "user", content }],
+      modalities: ["image", "text"],
+    }),
+    signal,
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    const err = new Error(
+      `OpenRouter image error (${res.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`
+    );
+    err.status = res.status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const extracted = extractOpenRouterImagePayload(data);
+  if (!extracted.ok) {
+    return { ...extracted, model: resolvedModel };
+  }
+
+  if (extracted.remoteUrl && !extracted.imageBase64) {
+    const imgRes = await fetch(extracted.remoteUrl, { signal });
+    if (!imgRes.ok) {
+      return {
+        ok: false,
+        error: "Unable to download generated image.",
+        model: resolvedModel,
+      };
+    }
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    return {
+      ok: true,
+      mimeType: imgRes.headers.get("content-type")?.split(";")[0]?.trim() || "image/png",
+      imageBase64: buf.toString("base64"),
+      modelText: extracted.modelText,
+      model: resolvedModel,
+    };
+  }
+
+  return {
+    ok: true,
+    mimeType: extracted.mimeType || "image/png",
+    imageBase64: extracted.imageBase64,
+    modelText: extracted.modelText,
+    model: resolvedModel,
+  };
 }

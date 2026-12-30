@@ -22,10 +22,14 @@ import { recordModelMetrics } from "./metricsStore.ts";
 const PRIORITY_MODEL_KEY =
   process.env.VANI_PRIORITY_MODEL || "gemini/gemini-2.5-pro";
 
-const OPENROUTER_DEFAULT_KEY = "openrouter/google/gemini-2.5-flash";
-const OPENROUTER_REASONING_KEY = "openrouter/google/gemini-2.5-pro";
-const OPENROUTER_CODING_KEY = "openrouter/anthropic/claude-sonnet-4";
-const OPENROUTER_CREATIVE_KEY = "openrouter/openai/gpt-4o";
+const OPENROUTER_DEFAULT_KEY = "openrouter/google/gemini-3.1-flash-lite";
+const OPENROUTER_FAST_MINI_KEY = "openrouter/openai/gpt-5.6-luna";
+const OPENROUTER_DEEPSEEK_KEY = "openrouter/deepseek/deepseek-v4.1-flash-1214";
+const OPENROUTER_REASONING_KEY = "openrouter/google/gemini-4-hydrogen";
+const OPENROUTER_CODING_KEY = "openrouter/anthropic/claude-sonnet-5.6";
+const OPENROUTER_CREATIVE_KEY = "openrouter/openai/gpt-5.6-terra";
+const OPENROUTER_SEARCH_KEY = "openrouter/perplexity/sonar";
+const OPENROUTER_LLAMA_KEY = "openrouter/meta-llama/llama-4-maverick";
 
 const OPENROUTER_LEGACY_MODEL_MAP: Record<string, string> = {
   gemini: OPENROUTER_DEFAULT_KEY,
@@ -36,12 +40,23 @@ const OPENROUTER_LEGACY_MODEL_MAP: Record<string, string> = {
   "gemini-2.5-flash": OPENROUTER_DEFAULT_KEY,
   "gemini-2.5-pro": OPENROUTER_REASONING_KEY,
   "gemini-2.0-flash": OPENROUTER_DEFAULT_KEY,
+  "google/gemini-2.5-flash": OPENROUTER_DEFAULT_KEY,
+  "openrouter/google/gemini-2.5-flash": OPENROUTER_DEFAULT_KEY,
+  "google/gemini-2.5-pro": OPENROUTER_REASONING_KEY,
+  "openrouter/google/gemini-2.5-pro": OPENROUTER_REASONING_KEY,
   "anthropic/claude-sonnet-4": OPENROUTER_CODING_KEY,
   "anthropic/claude-sonnet-4-0": OPENROUTER_CODING_KEY,
   "anthropic/claude-sonnet-4-5": OPENROUTER_CODING_KEY,
+  "openrouter/anthropic/claude-sonnet-4": OPENROUTER_CODING_KEY,
+  "openrouter/anthropic/claude-sonnet-4-5": OPENROUTER_CODING_KEY,
   "openai/gpt-4o": OPENROUTER_CREATIVE_KEY,
-  "openai/gpt-4o-mini": "openrouter/openai/gpt-4o-mini",
+  "openrouter/openai/gpt-4o": OPENROUTER_CREATIVE_KEY,
+  "openai/gpt-4o-mini": OPENROUTER_FAST_MINI_KEY,
+  "openrouter/openai/gpt-4o-mini": OPENROUTER_FAST_MINI_KEY,
   "openai/gpt-4.1": OPENROUTER_CREATIVE_KEY,
+  "openrouter/openai/gpt-4.1": OPENROUTER_CREATIVE_KEY,
+  "meta-llama/llama-3.3-70b-instruct": OPENROUTER_LLAMA_KEY,
+  "openrouter/meta-llama/llama-3.3-70b-instruct": OPENROUTER_LLAMA_KEY,
 };
 
 function isOpenRouterActive(): boolean {
@@ -85,6 +100,7 @@ export interface RouteRequest {
   requireVision?: boolean;
   requireTools?: boolean;
   preferOffline?: boolean;
+  preferWebSearch?: boolean;
   /** Subscription plan — enables priority model routing for Pro+. */
   planId?: string | null;
   /** Explicit override; defaults to planId >= pro. */
@@ -233,18 +249,23 @@ export class ModelRouter {
 
   private remapForOpenRouter(raw: string): string {
     const trimmed = raw.trim();
-    if (!trimmed || trimmed === "auto" || trimmed.startsWith("openrouter/")) {
+    if (!trimmed || trimmed === "auto") {
       return trimmed;
-    }
-    if (
-      trimmed === "gemini" ||
-      trimmed.startsWith("gemini/") ||
-      trimmed.startsWith("gemini-")
-    ) {
-      return OPENROUTER_LEGACY_MODEL_MAP[trimmed] || OPENROUTER_DEFAULT_KEY;
     }
     const mapped = OPENROUTER_LEGACY_MODEL_MAP[trimmed];
     if (mapped) {
+      if (trimmed.startsWith("openrouter/")) {
+        return mapped;
+      }
+      if (
+        trimmed === "gemini" ||
+        trimmed.startsWith("gemini/") ||
+        trimmed.startsWith("gemini-") ||
+        trimmed.startsWith("google/") ||
+        trimmed.startsWith("meta-llama/")
+      ) {
+        return mapped;
+      }
       const slash = trimmed.indexOf("/");
       const directProvider =
         slash > 0 ? (trimmed.slice(0, slash) as ProviderId) : null;
@@ -255,6 +276,13 @@ export class ModelRouter {
         return mapped;
       }
     }
+    if (
+      trimmed === "gemini" ||
+      trimmed.startsWith("gemini/") ||
+      trimmed.startsWith("gemini-")
+    ) {
+      return OPENROUTER_DEFAULT_KEY;
+    }
     return trimmed;
   }
 
@@ -264,6 +292,16 @@ export class ModelRouter {
     const intent = this.detectIntent(req.userMessage || "");
 
     if (openRouterActive) {
+      if (req.preferWebSearch) {
+        const searchModel = this.registry.resolveModelKey(OPENROUTER_SEARCH_KEY);
+        if (searchModel?.enabled) {
+          return {
+            model: searchModel,
+            reason: "auto:web_search",
+            fallbacks: this.buildFallbacks(searchModel, req),
+          };
+        }
+      }
       if (isSimpleGreeting(req.userMessage || "")) {
         const fastDefault = this.registry.resolveModelKey(OPENROUTER_DEFAULT_KEY);
         if (fastDefault?.enabled) {
@@ -392,26 +430,30 @@ export class ModelRouter {
 
     if (isOpenRouterActive()) {
       const configured = this.registry.listModels({ configuredOnly: true });
-      const primaryFamily =
-        primary.provider === "openrouter"
-          ? openRouterUpstreamFamily(primary)
-          : "";
+      const preferredLiveFallbacks = [
+        OPENROUTER_DEFAULT_KEY,
+        OPENROUTER_FAST_MINI_KEY,
+        OPENROUTER_DEEPSEEK_KEY,
+        OPENROUTER_CODING_KEY,
+      ];
+      for (const key of preferredLiveFallbacks) {
+        if (key === primary.key) continue;
+        const candidate = configured.find((m) => m.key === key && m.enabled);
+        if (candidate && !out.some((x) => x.key === candidate.key)) {
+          out.push(candidate);
+        }
+      }
       const orCandidates = configured
-        .filter((m) => m.provider === "openrouter" && m.key !== primary.key)
+        .filter(
+          (m) =>
+            m.provider === "openrouter" &&
+            m.key !== primary.key &&
+            m.key !== OPENROUTER_SEARCH_KEY
+        )
         .map((m) => ({ m, score: scoreModelForCapabilities(m, needed) }))
         .filter((x) => x.score >= 0)
         .sort((a, b) => b.score - a.score);
 
-      // Prefer distinct upstream families (e.g. openai / anthropic / google).
-      const seenFamilies = new Set<string>(
-        primaryFamily ? [primaryFamily] : []
-      );
-      for (const { m } of orCandidates) {
-        const family = openRouterUpstreamFamily(m);
-        if (seenFamilies.has(family)) continue;
-        seenFamilies.add(family);
-        out.push(m);
-      }
       for (const { m } of orCandidates) {
         if (out.some((x) => x.key === m.key)) continue;
         out.push(m);

@@ -15,7 +15,12 @@
 
 import { Modality } from "@google/genai";
 import { IMAGE_MODEL, getGeminiClient } from "./geminiClient.js";
-import { isBillingOrPermissionError } from "./openRouterHelper.js";
+import {
+  generateOpenRouterImage,
+  getOpenRouterImageModel,
+  hasOpenRouterKey,
+  isBillingOrPermissionError,
+} from "./openRouterHelper.js";
 import { prepareEditSourceImage } from "./image/prepareEditSource.js";
 
 function extractGenerateContentImage(response, { failureNoun }) {
@@ -60,6 +65,53 @@ export async function generateImage({ prompt, aspectRatio } = {}) {
   const aspectHint = aspectRatio
     ? ` Use a ${aspectRatio} aspect ratio composition.`
     : "";
+
+  if (hasOpenRouterKey()) {
+    const orModel = getOpenRouterImageModel();
+    console.info(
+      "[image_trace] mode=Generate fn=generateImage provider=openrouter model=%s sourceBytes=0",
+      orModel
+    );
+    try {
+      const orResult = await generateOpenRouterImage({
+        prompt: text,
+        aspectRatio,
+        model: orModel,
+      });
+      if (!orResult.ok) {
+        return {
+          ...orResult,
+          prompt: text,
+          mode: "Generate",
+        };
+      }
+      return {
+        ok: true,
+        prompt: text,
+        mimeType: orResult.mimeType || "image/png",
+        imageBase64: orResult.imageBase64,
+        modelText: orResult.modelText,
+        mode: "Generate",
+        model: orResult.model || orModel,
+        note: "Image generated successfully. Briefly describe it for the user; do not reprint base64 — the client will render the image.",
+      };
+    } catch (err) {
+      console.error("[image_trace] mode=Generate openrouter failed:", err?.message || err);
+      const status = Number(err?.status || 0);
+      return {
+        ok: false,
+        error:
+          status === 402
+            ? "AI provider credits are exhausted. Please top up your OpenRouter account."
+            : status === 429
+              ? "Image generation is temporarily rate-limited. Please wait a few seconds and try again."
+              : "The image generation service is temporarily unavailable.",
+        prompt: text,
+        mode: "Generate",
+        model: orModel,
+      };
+    }
+  }
 
   console.info(
     "[image_trace] mode=Generate fn=generateImage model=%s sourceBytes=0 inlineData=false",
@@ -202,6 +254,58 @@ export async function editImage({ instruction, imageParts = [] } = {}) {
   }
 
   const editText = buildEditInstruction(change);
+
+  if (hasOpenRouterKey()) {
+    const orModel = getOpenRouterImageModel();
+    console.info(
+      "[image_trace] mode=Edit fn=editImage provider=openrouter model=%s sourceBytes=%d",
+      orModel,
+      prepared.bytes
+    );
+    try {
+      const orResult = await generateOpenRouterImage({
+        prompt: editText,
+        imageDataUri: `data:${prepared.mimeType};base64,${prepared.dataBase64}`,
+        model: orModel,
+      });
+      if (!orResult.ok) {
+        return {
+          ...orResult,
+          instruction: change,
+          mode: "Edit",
+          model: orModel,
+        };
+      }
+      return {
+        ok: true,
+        instruction: change,
+        mimeType: orResult.mimeType || "image/png",
+        imageBase64: orResult.imageBase64,
+        mode: "Edit",
+        model: orResult.model || orModel,
+        sourceBytes: prepared.bytes,
+        sourceMime: prepared.mimeType,
+        sourceWidth: prepared.width,
+        sourceHeight: prepared.height,
+        note: "Image edited successfully. Do not describe OCR, metadata, or base64.",
+      };
+    } catch (err) {
+      console.error("[image_trace] mode=Edit openrouter failed:", err?.message || err);
+      const status = Number(err?.status || 0);
+      return {
+        ok: false,
+        error:
+          status === 402
+            ? "AI provider credits are exhausted. Please top up your OpenRouter account."
+            : status === 429
+              ? "Image editing is temporarily rate-limited. Please wait a few seconds and try again."
+              : "The image editing service is temporarily unavailable.",
+        instruction: change,
+        mode: "Edit",
+        model: orModel,
+      };
+    }
+  }
 
   // Exact Gemini request shape (base64 truncated in logs — full bytes are sent).
   const geminiPayload = {

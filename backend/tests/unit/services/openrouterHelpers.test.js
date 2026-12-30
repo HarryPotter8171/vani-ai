@@ -29,6 +29,11 @@ const { detectContradictions } = await import(
 const { generateReport } = await import(
   "../../../services/research/reportGenerator.js"
 );
+const {
+  extractOpenRouterImagePayload,
+  getOpenRouterHelperModel,
+  getOpenRouterImageModel,
+} = await import("../../../services/openRouterHelper.js");
 const { generateImage } = await import(
   "../../../services/geminiImageService.js"
 );
@@ -204,16 +209,109 @@ describe("OpenRouter routing for background helpers", () => {
     expect(geminiMock.models.generateContentStream).not.toHaveBeenCalled();
   });
 
-  it("returns friendly error messages instead of raw Vertex 403 on image gen & STT", async () => {
+  it("uses live OpenRouter defaults for helper and image generation", () => {
+    expect(getOpenRouterHelperModel({})).toBe("google/gemini-3.1-flash-lite");
+    expect(getOpenRouterImageModel({})).toBe("google/gemini-3.1-flash-image");
+  });
+
+  it("extracts base64 data URIs from OpenRouter image payloads", () => {
+    const fromImages = extractOpenRouterImagePayload({
+      choices: [
+        {
+          message: {
+            content: "Here is your mountain lake.",
+            images: [
+              {
+                type: "image_url",
+                image_url: { url: "data:image/png;base64,iVBORw0KGgo=" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(fromImages).toEqual({
+      ok: true,
+      mimeType: "image/png",
+      imageBase64: "iVBORw0KGgo=",
+      modelText: "Here is your mountain lake.",
+    });
+
+    const fromContent = extractOpenRouterImagePayload({
+      choices: [
+        {
+          message: {
+            content: [
+              { type: "text", text: "Done." },
+              {
+                type: "image_url",
+                image_url: { url: "data:image/jpeg;base64,/9j/4AAQ" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(fromContent.ok).toBe(true);
+    expect(fromContent.mimeType).toBe("image/jpeg");
+    expect(fromContent.imageBase64).toBe("/9j/4AAQ");
+
+    const empty = extractOpenRouterImagePayload({
+      choices: [{ message: { content: "Cannot generate." } }],
+    });
+    expect(empty.ok).toBe(false);
+    expect(empty.error).toContain("Cannot generate.");
+  });
+
+  it("routes generateImage through OpenRouter google/gemini-3.1-flash-image when key is set", async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: "Generated lake",
+              images: [
+                {
+                  type: "image_url",
+                  image_url: { url: "data:image/png;base64,Z2VuLWltZw==" },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      text: async () => "",
+    });
+    const imgRes = await generateImage({
+      prompt: "A serene mountain lake",
+      aspectRatio: "16:9",
+    });
+    expect(imgRes.ok).toBe(true);
+    expect(imgRes.model).toBe("google/gemini-3.1-flash-image");
+    expect(imgRes.imageBase64).toBe("Z2VuLWltZw==");
+    expect(geminiMock.models.generateContent).not.toHaveBeenCalled();
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    const body = JSON.parse(init.body);
+    expect(body.model).toBe("google/gemini-3.1-flash-image");
+    expect(body.modalities).toEqual(["image", "text"]);
+  });
+
+  it("returns friendly error messages instead of raw Vertex 403 on image gen fallback & STT", async () => {
     const billingErr = new Error(
       "403 PERMISSION_DENIED: This API method requires billing to be enabled."
     );
+    delete process.env.OPENROUTER_API_KEY;
     geminiMock.models.generateContent.mockRejectedValueOnce(billingErr);
     const imgRes = await generateImage({ prompt: "A serene mountain lake" });
     expect(imgRes.ok).toBe(false);
     expect(imgRes.error).toBe("Image generation is temporarily unavailable right now.");
     expect(imgRes.error).not.toMatch(/403|billing|PERMISSION_DENIED/i);
 
+    process.env.OPENROUTER_API_KEY = "sk-or-unit-test";
     geminiMock.models.generateContent.mockRejectedValueOnce(billingErr);
     await expect(
       transcribeAudio({ buffer: Buffer.from("fake-audio"), mimeType: "audio/mp4" })

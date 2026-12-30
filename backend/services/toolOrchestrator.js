@@ -192,6 +192,7 @@ export async function* runToolAgent({
   userMessage = "",
   temperature,
   planId = null,
+  preferWebSearch = false,
 }) {
   if (!shouldUseNativeGemini(model, projectModel, chatModel, planId)) {
     yield* runMultiProviderAgent({
@@ -205,6 +206,7 @@ export async function* runToolAgent({
       userMessage,
       temperature,
       planId,
+      preferWebSearch,
     });
     return;
   }

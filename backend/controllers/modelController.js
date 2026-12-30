@@ -41,7 +41,7 @@ export async function listModels(req, res) {
       })),
       providers,
       defaults: {
-        model: openRouterActive ? "openrouter/google/gemini-2.5-flash" : "gemini",
+        model: openRouterActive ? "openrouter/google/gemini-3.1-flash-lite" : "gemini",
         autoRoute: process.env.VANI_AUTO_ROUTE === "true",
       },
     });

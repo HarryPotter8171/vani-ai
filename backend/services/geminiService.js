@@ -353,6 +353,7 @@ export async function* streamAgentReply({
       userMessage,
       temperature,
       planId,
+      preferWebSearch: !!preferWebSearch,
     }),
     { userMessage }
   );

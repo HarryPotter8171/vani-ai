@@ -84,6 +84,7 @@ export async function* runMultiProviderAgent({
   userMessage = "",
   temperature,
   planId = null,
+  preferWebSearch = false,
 }) {
   initTools();
   const declarations = getFunctionDeclarations();
@@ -127,9 +128,14 @@ export async function* runMultiProviderAgent({
     userMessage,
     contents: workingContents,
     requireVision: hasVision,
-    requireTools: declarations.length > 0,
+    requireTools: declarations.length > 0 && !preferWebSearch,
+    preferWebSearch,
     planId,
   });
+  const modelSupportsTools =
+    !Array.isArray(decision.model.capabilities) ||
+    decision.model.capabilities.includes("tools");
+  const activeDeclarations = modelSupportsTools ? declarations : [];
 
   yield {
     type: "meta",
@@ -212,8 +218,8 @@ export async function* runMultiProviderAgent({
       decision,
       contents: workingContents,
       systemInstruction,
-      tools: declarations,
-      toolChoice,
+      tools: activeDeclarations,
+      toolChoice: activeDeclarations.length ? toolChoice : "none",
       temperature,
       signal,
     })) {

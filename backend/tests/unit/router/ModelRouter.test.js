@@ -100,7 +100,7 @@ describe("router/ModelRouter", () => {
     expect(decision.fallbacks.length).toBeGreaterThan(0);
   });
 
-  it("routes simple greetings to Gemini 2.5 Flash under OpenRouter even on Pro plans", () => {
+  it("routes simple greetings to Gemini 3.1 Flash Lite under OpenRouter even on Pro plans", () => {
     process.env.OPENROUTER_API_KEY = "sk-or-test";
     resetProvidersForTests();
     const router = new ModelRouter(new ProviderRegistry());
@@ -110,19 +110,19 @@ describe("router/ModelRouter", () => {
       userMessage: "Hii",
       planId: "pro",
     });
-    expect(autoGreeting.model.key).toBe("openrouter/google/gemini-2.5-flash");
+    expect(autoGreeting.model.key).toBe("openrouter/google/gemini-3.1-flash-lite");
     expect(autoGreeting.reason).toBe("auto:greeting");
 
     const defaultGreeting = router.resolve({
       userMessage: "Hello!",
       planId: "pro",
     });
-    expect(defaultGreeting.model.key).toBe("openrouter/google/gemini-2.5-flash");
+    expect(defaultGreeting.model.key).toBe("openrouter/google/gemini-3.1-flash-lite");
 
     const proDeepTask = router.resolve({
       userMessage: "Please architect a distributed rate limiter across 4 regions",
       planId: "pro",
     });
-    expect(proDeepTask.model.key).toBe("openrouter/google/gemini-2.5-pro");
+    expect(proDeepTask.model.key).toBe("openrouter/google/gemini-4-hydrogen");
   });
 });
