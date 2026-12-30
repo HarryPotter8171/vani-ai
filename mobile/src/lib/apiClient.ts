@@ -1,4 +1,5 @@
 import { SseParser } from './sseParser';
+import { normalizeUploadFile } from './attachments';
 import type {
   AuthResponse,
   AuthUser,
@@ -223,6 +224,23 @@ export interface UploadableLocalFile {
   mimeType: string;
 }
 
+function friendlyHttpErrorMessage(
+  status: number,
+  json: Record<string, unknown> | null,
+  fallbackPrefix: string
+): string {
+  if (typeof json?.error === 'string' && json.error.trim()) {
+    return json.error.trim();
+  }
+  if (status === 429) {
+    return "Too many requests right now. Please wait a few seconds and try again.";
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return 'Server is waking up or temporarily busy. Please try again in a moment.';
+  }
+  return `${fallbackPrefix} (${status})`;
+}
+
 /**
  * Upload one or more files via multipart `POST /api/files/upload` using the
  * backend's `"files"` field name. Leaves `Content-Type` unset so fetch/OkHttp
@@ -231,14 +249,16 @@ export interface UploadableLocalFile {
 export async function uploadFilesMultipart(
   baseUrl: string,
   token: string,
-  files: UploadableLocalFile[]
+  files: UploadableLocalFile[],
+  attempt = 0
 ): Promise<UploadedFileMeta[]> {
   const form = new FormData();
-  for (const file of files) {
+  for (const raw of files) {
+    const file = normalizeUploadFile(raw);
     form.append('files', {
       uri: file.uri,
       name: file.name,
-      type: file.mimeType || 'application/octet-stream',
+      type: file.mimeType,
     } as unknown as Blob);
   }
 
@@ -252,8 +272,18 @@ export async function uploadFilesMultipart(
       },
       body: form,
     });
-  } catch {
-    throw new ApiError('Upload failed. Check your connection and try again.', 0, 'NETWORK_ERROR');
+  } catch (err) {
+    const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+    throw new ApiError(
+      `Upload failed. Check your connection and try again.${detail}`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (res.status === 429 && attempt < 1) {
+    await new Promise((r) => setTimeout(r, 1500));
+    return uploadFilesMultipart(baseUrl, token, files, attempt + 1);
   }
 
   const text = await res.text();
@@ -267,9 +297,7 @@ export async function uploadFilesMultipart(
   }
 
   if (!res.ok) {
-    const message =
-      (typeof json?.error === 'string' && json.error) ||
-      `Upload failed (${res.status})`;
+    const message = friendlyHttpErrorMessage(res.status, json, 'Upload failed');
     const code = typeof json?.code === 'string' ? json.code : undefined;
     throw new ApiError(message, res.status, code);
   }
@@ -692,11 +720,10 @@ export interface StreamHandle {
  * responses while `fetch` often buffers or lacks ReadableStream support.
  */
 export function streamChat(params: StreamChatParams): StreamHandle {
-  const xhr = new XMLHttpRequest();
-  const parser = new SseParser();
-  let lastProcessedLength = 0;
+  let activeXhr: XMLHttpRequest | null = null;
   let aborted = false;
   let settled = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const finishOnce = (cb: () => void) => {
     if (settled) return;
@@ -704,97 +731,115 @@ export function streamChat(params: StreamChatParams): StreamHandle {
     cb();
   };
 
-  const drain = (flush: boolean) => {
-    if (aborted) return;
-    const text = xhr.responseText || '';
-    if (text.length > lastProcessedLength) {
-      const slice = text.slice(lastProcessedLength);
-      lastProcessedLength = text.length;
-      const events = parser.push(slice);
-      for (const evt of events) params.onEvent(evt);
-    }
-    if (flush) {
-      const remaining = parser.flush();
-      for (const evt of remaining) params.onEvent(evt);
-    }
-  };
+  const startAttempt = (attempt: number) => {
+    if (aborted || settled) return;
+    const xhr = new XMLHttpRequest();
+    activeXhr = xhr;
+    const parser = new SseParser();
+    let lastProcessedLength = 0;
 
-  xhr.open('POST', `${params.baseUrl}/chat`, true);
-  xhr.setRequestHeader('Content-Type', 'application/json');
-  xhr.setRequestHeader('Accept', 'text/event-stream');
-  xhr.setRequestHeader('Authorization', `Bearer ${params.token}`);
+    const drain = (flush: boolean) => {
+      if (aborted) return;
+      const text = xhr.responseText || '';
+      if (text.length > lastProcessedLength) {
+        const slice = text.slice(lastProcessedLength);
+        lastProcessedLength = text.length;
+        const events = parser.push(slice);
+        for (const evt of events) params.onEvent(evt);
+      }
+      if (flush) {
+        const remaining = parser.flush();
+        for (const evt of remaining) params.onEvent(evt);
+      }
+    };
 
-  xhr.onprogress = () => {
-    if (xhr.status >= 200 && xhr.status < 300) {
-      drain(false);
-    }
-  };
+    xhr.open('POST', `${params.baseUrl}/chat`, true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('Accept', 'text/event-stream');
+    xhr.setRequestHeader('Authorization', `Bearer ${params.token}`);
 
-  xhr.onreadystatechange = () => {
-    if (xhr.readyState !== XMLHttpRequest.DONE || aborted) return;
+    xhr.onprogress = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        drain(false);
+      }
+    };
 
-    if (xhr.status === 0) {
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState !== XMLHttpRequest.DONE || aborted) return;
+
+      if (xhr.status === 0) {
+        finishOnce(() =>
+          params.onError(
+            new ApiError('Connection lost. Check your network and try again.', 0, 'NETWORK_ERROR')
+          )
+        );
+        return;
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        let parsed: Record<string, unknown> | null = null;
+        try {
+          parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+        } catch {
+          parsed = null;
+        }
+        // Automatically retry once on transient edge/proxy 429 before surfacing error.
+        if (xhr.status === 429 && attempt < 1 && !aborted) {
+          retryTimer = setTimeout(() => startAttempt(attempt + 1), 1500);
+          return;
+        }
+        const message = friendlyHttpErrorMessage(xhr.status, parsed, 'Request failed');
+        const code = typeof parsed?.code === 'string' ? parsed.code : undefined;
+        finishOnce(() => params.onError(new ApiError(message, xhr.status, code)));
+        return;
+      }
+
+      drain(true);
+      finishOnce(() => params.onComplete());
+    };
+
+    xhr.onerror = () => {
+      if (aborted) return;
       finishOnce(() =>
         params.onError(
-          new ApiError('Connection lost. Check your network and try again.', 0, 'NETWORK_ERROR')
+          new ApiError('Unable to reach VANI servers. Check your connection.', 0, 'NETWORK_ERROR')
         )
       );
-      return;
-    }
+    };
 
-    if (xhr.status < 200 || xhr.status >= 300) {
-      let message = `Request failed (${xhr.status})`;
-      let code: string | undefined;
-      try {
-        const parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
-        if (typeof parsed.error === 'string') message = parsed.error;
-        if (typeof parsed.code === 'string') code = parsed.code;
-      } catch {
-        /* keep fallback message */
-      }
-      finishOnce(() => params.onError(new ApiError(message, xhr.status, code)));
-      return;
-    }
+    xhr.ontimeout = () => {
+      if (aborted) return;
+      finishOnce(() =>
+        params.onError(new ApiError('Response timed out. Please try again.', 0, 'TIMEOUT'))
+      );
+    };
 
-    drain(true);
-    finishOnce(() => params.onComplete());
+    const payload: Record<string, unknown> = {
+      messages: params.messages,
+    };
+    if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
+    if (params.chatId && !params.temporary) payload.chatId = params.chatId;
+    if (params.model && params.model !== 'auto') payload.model = params.model;
+    if (params.voiceMode) payload.voiceMode = true;
+    if (params.temporary) payload.temporary = true;
+    if (params.preferWebSearch) payload.preferWebSearch = true;
+
+    xhr.send(JSON.stringify(payload));
   };
 
-  xhr.onerror = () => {
-    if (aborted) return;
-    finishOnce(() =>
-      params.onError(
-        new ApiError('Unable to reach VANI servers. Check your connection.', 0, 'NETWORK_ERROR')
-      )
-    );
-  };
-
-  xhr.ontimeout = () => {
-    if (aborted) return;
-    finishOnce(() =>
-      params.onError(new ApiError('Response timed out. Please try again.', 0, 'TIMEOUT'))
-    );
-  };
-
-  const payload: Record<string, unknown> = {
-    messages: params.messages,
-  };
-  if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
-  if (params.chatId && !params.temporary) payload.chatId = params.chatId;
-  if (params.model && params.model !== 'auto') payload.model = params.model;
-  if (params.voiceMode) payload.voiceMode = true;
-  if (params.temporary) payload.temporary = true;
-  if (params.preferWebSearch) payload.preferWebSearch = true;
-
-  xhr.send(JSON.stringify(payload));
+  startAttempt(0);
 
   return {
     abort: () => {
       if (settled || aborted) return;
       aborted = true;
       settled = true;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       try {
-        xhr.abort();
+        activeXhr?.abort();
       } catch {
         /* ignore */
       }

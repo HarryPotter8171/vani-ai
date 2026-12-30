@@ -7,21 +7,28 @@
 
 export const AUTH_RATE_LIMIT = {
   windowMs: Number(process.env.VANI_AUTH_RATE_LIMIT_WINDOW_MS) || 60_000,
-  max: Number(process.env.VANI_AUTH_RATE_LIMIT_MAX) || 20,
+  max: Number(process.env.VANI_AUTH_RATE_LIMIT_MAX) || 60,
 };
 
+/** High limit for lightweight read endpoints (/list, /media, /:id). */
+export const CHAT_READ_RATE_LIMIT = {
+  windowMs: Number(process.env.VANI_CHAT_READ_RATE_LIMIT_WINDOW_MS) || 60_000,
+  max: Number(process.env.VANI_CHAT_READ_RATE_LIMIT_MAX) || 240,
+};
+
+/** Generous per-user limit for chat send/mutations. */
 export const CHAT_RATE_LIMIT = {
   windowMs: Number(process.env.VANI_CHAT_RATE_LIMIT_WINDOW_MS) || 60_000,
-  max: Number(process.env.VANI_CHAT_RATE_LIMIT_MAX) || 60,
+  max: Number(process.env.VANI_CHAT_RATE_LIMIT_MAX) || 120,
 };
 
 /** Lighter limit for the public/unauthenticated shared-chat read endpoint. */
 export const CHAT_PUBLIC_RATE_LIMIT = {
   windowMs: Number(process.env.VANI_CHAT_PUBLIC_RATE_LIMIT_WINDOW_MS) || 60_000,
-  max: Number(process.env.VANI_CHAT_PUBLIC_RATE_LIMIT_MAX) || 30,
+  max: Number(process.env.VANI_CHAT_PUBLIC_RATE_LIMIT_MAX) || 60,
 };
 
 export const PROJECTS_RATE_LIMIT = {
   windowMs: Number(process.env.VANI_PROJECTS_RATE_LIMIT_WINDOW_MS) || 60_000,
-  max: Number(process.env.VANI_PROJECTS_RATE_LIMIT_MAX) || 120,
+  max: Number(process.env.VANI_PROJECTS_RATE_LIMIT_MAX) || 180,
 };

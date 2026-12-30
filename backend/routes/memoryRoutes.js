@@ -24,8 +24,10 @@ router.use(requireAuth);
 
 const memoryWriteLimit = createRateLimiter({
   windowMs: 60_000,
-  max: 40,
+  max: 80,
   message: "Too many memory writes. Please try again shortly.",
+  keyFn: (req) => req.user?.id || req.ip || "unknown",
+  prefix: "rl:memory",
 });
 
 router.get("/settings", getSettings);

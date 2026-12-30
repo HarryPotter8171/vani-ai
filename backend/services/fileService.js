@@ -49,6 +49,7 @@ export async function writeUploadMetadata(meta) {
     storedName: path.basename(meta.path),
     createdAt: meta.createdAt || new Date().toISOString(),
   };
+  await fs.mkdir(UPLOADS_DIR, { recursive: true });
   await fs.writeFile(metaPathFor(meta.id), JSON.stringify(payload, null, 2), "utf8");
   return payload;
 }

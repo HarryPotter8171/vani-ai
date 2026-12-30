@@ -163,15 +163,22 @@ export function createOpenAICompatibleProvider(
         });
       } catch (err) {
         const meta = err as { status?: number; code?: string; message?: string };
+        const status = Number(meta?.status || 0);
         console.error(`[provider:${cfg.id}] stream failed:`, {
-          status: meta?.status,
+          status,
           code: meta?.code,
           message: meta?.message || String(err),
         });
+        const errorMessage =
+          status === 429
+            ? "The AI service is temporarily rate-limited. Please wait a few seconds and try again."
+            : status === 402
+              ? "AI provider credits are exhausted. Please top up your OpenRouter account or switch models."
+              : "We couldn't generate a response. Please try again.";
         yield {
           type: "error",
-          error: "We couldn't generate a response. Please try again.",
-          retryable: true,
+          error: errorMessage,
+          retryable: status === 429 || status === 402 || status >= 500 || status === 0,
         };
         return;
       }

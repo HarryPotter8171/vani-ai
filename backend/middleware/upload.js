@@ -85,7 +85,12 @@ export async function removeUploadedFiles(files = []) {
 
 const storage = multer.diskStorage({
   destination(_req, _file, cb) {
-    cb(null, UPLOADS_DIR);
+    try {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      cb(null, UPLOADS_DIR);
+    } catch (err) {
+      cb(err);
+    }
   },
   filename(_req, file, cb) {
     const ext = getExtension(file.originalname);

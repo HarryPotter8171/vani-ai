@@ -125,6 +125,43 @@ export const setAutoScrollEnabled = (v: boolean) =>
 export const getSendOnEnter = () => getBooleanPref(STORAGE_KEYS.SEND_ON_ENTER, false);
 export const setSendOnEnter = (v: boolean) => setBooleanPref(STORAGE_KEYS.SEND_ON_ENTER, v);
 
+export type MessageDensity = 'comfortable' | 'compact';
+
+export async function getMessageDensity(): Promise<MessageDensity> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.MESSAGE_DENSITY);
+    return raw === 'compact' ? 'compact' : 'comfortable';
+  } catch {
+    return 'comfortable';
+  }
+}
+
+export async function setMessageDensity(density: MessageDensity): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.MESSAGE_DENSITY, density);
+}
+
+export const getShowModelBadges = () => getBooleanPref(STORAGE_KEYS.SHOW_MODEL_BADGES, true);
+export const setShowModelBadges = (v: boolean) =>
+  setBooleanPref(STORAGE_KEYS.SHOW_MODEL_BADGES, v);
+
+export const getWebSearchDefault = () => getBooleanPref(STORAGE_KEYS.WEB_SEARCH_DEFAULT, false);
+export const setWebSearchDefault = (v: boolean) =>
+  setBooleanPref(STORAGE_KEYS.WEB_SEARCH_DEFAULT, v);
+
+export async function getResponseLanguage(): Promise<VoiceInputLanguage> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.RESPONSE_LANGUAGE);
+    if (raw === 'auto' || raw === 'hinglish' || raw === 'hi' || raw === 'en') return raw;
+    return 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export async function setResponseLanguage(lang: VoiceInputLanguage): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.RESPONSE_LANGUAGE, lang);
+}
+
 export const getAutoReadReplies = () => getBooleanPref(STORAGE_KEYS.AUTO_READ_REPLIES, false);
 export const setAutoReadReplies = (v: boolean) =>
   setBooleanPref(STORAGE_KEYS.AUTO_READ_REPLIES, v);

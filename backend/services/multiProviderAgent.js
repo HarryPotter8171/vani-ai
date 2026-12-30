@@ -253,9 +253,12 @@ export async function* runMultiProviderAgent({
 
       if (event.type === "error") {
         console.error("[multiProviderAgent] upstream error:", event.error);
+        const safeMsg = /rate-limited|credits/i.test(String(event.error || ""))
+          ? event.error
+          : "We couldn't generate a response. Please try again.";
         yield {
           type: "delta",
-          text: "\n\n_We couldn't generate a response. Please try again._",
+          text: `\n\n_${safeMsg}_`,
         };
         if (lastUsage) yield { type: "usage", usage: lastUsage };
         return;

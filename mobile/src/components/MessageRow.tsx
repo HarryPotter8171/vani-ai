@@ -225,6 +225,8 @@ export const MessageRow = React.memo(function MessageRow({
   isLastAssistant,
   isBusy,
   isSpeaking,
+  compact = false,
+  showModelBadge = true,
   apiBaseUrl,
   authToken,
   onRegenerate,
@@ -236,6 +238,8 @@ export const MessageRow = React.memo(function MessageRow({
   isLastAssistant: boolean;
   isBusy: boolean;
   isSpeaking: boolean;
+  compact?: boolean;
+  showModelBadge?: boolean;
   apiBaseUrl: string;
   authToken: string | null;
   onRegenerate: () => void;
@@ -282,7 +286,7 @@ export const MessageRow = React.memo(function MessageRow({
 
   if (message.role === 'user') {
     return (
-      <View style={styles.userRow}>
+      <View style={[styles.userRow, compact && { marginBottom: spacing.md }]}>
         {imageAtts.length > 0 ? (
           <View style={styles.userImagesWrap}>
             {imageAtts.map((att, idx) => (
@@ -361,14 +365,14 @@ export const MessageRow = React.memo(function MessageRow({
   }
 
   return (
-    <View style={styles.assistantRow}>
+    <View style={[styles.assistantRow, compact && { marginBottom: spacing.lg }]}>
       {/* Clean editorial header — no heavy box around response */}
       <View style={styles.assistantHeader}>
         <View style={[styles.avatar, { backgroundColor: colors.accentSoft }]}>
           <Ionicons name="sparkles" size={13} color={colors.accent} />
         </View>
         <Text style={[styles.brandLabel, { color: colors.text }]}>VANI</Text>
-        {message.meta?.model ? (
+        {showModelBadge && message.meta?.model ? (
           <View
             style={[
               styles.modelBadge,

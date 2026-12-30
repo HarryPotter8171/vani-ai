@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -41,6 +43,7 @@ import {
   extractReadyFileIds,
   inferAttachmentKind,
   isImageToolName,
+  normalizeUploadFile,
   resolveAttachmentImageUrl,
   resolveImageToolLabel,
   toApiAttachments,
@@ -50,12 +53,16 @@ import {
   getAutoReadReplies,
   getAutoScrollEnabled,
   getCachedChatList,
+  getMessageDensity,
   getSelectedModelKey,
   getSendOnEnter,
+  getShowModelBadges,
   getTtsSpeed,
   getTtsVoiceId,
+  getWebSearchDefault,
   setCachedChatList,
   setSelectedModelKey,
+  type MessageDensity,
 } from '../lib/storage';
 import { hapticLight, hapticSelection, hapticSuccess } from '../lib/haptics';
 import {
@@ -118,6 +125,9 @@ export default function ChatScreen() {
   const [autoReadPref, setAutoReadPref] = useState(false);
   const [ttsVoiceIdPref, setTtsVoiceIdPref] = useState<string | null>(null);
   const [ttsSpeedPref, setTtsSpeedPref] = useState<number>(1);
+  const [messageDensityPref, setMessageDensityPref] = useState<MessageDensity>('comfortable');
+  const [showModelBadgesPref, setShowModelBadgesPref] = useState(true);
+  const [webSearchDefaultPref, setWebSearchDefaultPref] = useState(false);
   const composerInputRef = useRef<ChatComposerInputRef | null>(null);
 
   // Full-screen image viewer
@@ -236,15 +246,33 @@ export default function ChatScreen() {
         getTtsVoiceId(),
         getTtsSpeed(),
         getSelectedModelKey(),
-      ]).then(([autoScroll, sendOnEnter, autoRead, voiceId, speed, savedModel]) => {
-        if (!active) return;
-        setAutoScrollPref(autoScroll);
-        setSendOnEnterPref(sendOnEnter);
-        setAutoReadPref(autoRead);
-        setTtsVoiceIdPref(voiceId);
-        setTtsSpeedPref(speed);
-        if (savedModel) setSelectedModelKeyState(savedModel);
-      });
+        getMessageDensity(),
+        getShowModelBadges(),
+        getWebSearchDefault(),
+      ]).then(
+        ([
+          autoScroll,
+          sendOnEnter,
+          autoRead,
+          voiceId,
+          speed,
+          savedModel,
+          density,
+          badges,
+          webSearchDef,
+        ]) => {
+          if (!active) return;
+          setAutoScrollPref(autoScroll);
+          setSendOnEnterPref(sendOnEnter);
+          setAutoReadPref(autoRead);
+          setTtsVoiceIdPref(voiceId);
+          setTtsSpeedPref(speed);
+          if (savedModel) setSelectedModelKeyState(savedModel);
+          setMessageDensityPref(density);
+          setShowModelBadgesPref(badges);
+          setWebSearchDefaultPref(webSearchDef);
+        }
+      );
       return () => {
         active = false;
       };
@@ -408,15 +436,18 @@ export default function ChatScreen() {
   const enqueueFiles = useCallback(
     (items: Array<{ uri: string; name: string; mimeType: string; size: number }>) => {
       if (items.length === 0) return;
-      const queued: PendingAttachment[] = items.map((f) => ({
-        localId: makeLocalId('att'),
-        uri: f.uri,
-        name: f.name,
-        mimeType: f.mimeType || 'application/octet-stream',
-        size: f.size || 0,
-        kind: inferAttachmentKind(f.name, f.mimeType),
-        status: 'uploading',
-      }));
+      const queued: PendingAttachment[] = items.map((f) => {
+        const normalized = normalizeUploadFile(f);
+        return {
+          localId: makeLocalId('att'),
+          uri: normalized.uri,
+          name: normalized.name,
+          mimeType: normalized.mimeType,
+          size: f.size || 0,
+          kind: inferAttachmentKind(normalized.name, normalized.mimeType),
+          status: 'uploading',
+        };
+      });
       setPendingAttachments((prev) => [...prev, ...queued]);
       for (const item of queued) {
         void uploadSinglePending(item);
@@ -425,11 +456,23 @@ export default function ChatScreen() {
     [uploadSinglePending]
   );
 
+  const showPermissionAlert = useCallback((label: string) => {
+    Alert.alert(
+      `${label} permission needed`,
+      `Allow ${label.toLowerCase()} access for VANI AI in Android Settings to attach files.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      ]
+    );
+  }, []);
+
   const handlePickCamera = useCallback(async () => {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        showToast('Camera permission is required to take a photo.', 'error');
+        if (!perm.canAskAgain) showPermissionAlert('Camera');
+        else showToast('Camera permission is required to take a photo.', 'error');
         return;
       }
       const result = await ImagePicker.launchCameraAsync({
@@ -449,14 +492,20 @@ export default function ChatScreen() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to open camera', 'error');
     }
-  }, [enqueueFiles, showToast]);
+  }, [enqueueFiles, showPermissionAlert, showToast]);
 
   const handlePickPhotos = useCallback(async () => {
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        showToast('Photo library permission is required to attach images.', 'error');
-        return;
+      // On Android 13+, launchImageLibraryAsync uses the native Photo Picker
+      // without needing full READ_MEDIA_IMAGES approval. Only block if OS
+      // strictly requires permission and denies it outright.
+      if (Platform.OS !== 'android') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted && perm.accessPrivileges !== 'limited') {
+          if (!perm.canAskAgain) showPermissionAlert('Photos');
+          else showToast('Photo library permission is required.', 'error');
+          return;
+        }
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -476,20 +525,14 @@ export default function ChatScreen() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to open gallery', 'error');
     }
-  }, [enqueueFiles, showToast]);
+  }, [enqueueFiles, showPermissionAlert, showToast]);
 
   const handlePickFiles = useCallback(async () => {
     try {
+      // Use '*/*' so Android SAF never hides PDF/MD/CSV/DOCX/XLSX files whose
+      // MIME type varies across OEM file managers.
       const result = await DocumentPicker.getDocumentAsync({
-        type: [
-          'application/pdf',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'application/vnd.ms-excel',
-          'text/csv',
-          'text/plain',
-          'text/markdown',
-        ],
+        type: '*/*',
         multiple: true,
         copyToCacheDirectory: true,
       });
@@ -1030,7 +1073,7 @@ export default function ChatScreen() {
         },
       ];
 
-      const wantWebSearch = composerMode === 'web_search';
+      const wantWebSearch = composerMode === 'web_search' || webSearchDefaultPref;
       setMessages([...baseHistory, userMsg, assistantPlaceholder]);
       setInput('');
       setPendingAttachments([]);
@@ -1046,6 +1089,7 @@ export default function ChatScreen() {
       token,
       pendingAttachments,
       composerMode,
+      webSearchDefaultPref,
       editingMessageId,
       isTemporaryChat,
       messages,
@@ -1330,6 +1374,8 @@ export default function ChatScreen() {
                   isLastAssistant={item.id === lastAssistantId}
                   isBusy={isStreaming}
                   isSpeaking={speakingMessageId === item.id}
+                  compact={messageDensityPref === 'compact'}
+                  showModelBadge={showModelBadgesPref}
                   apiBaseUrl={apiBaseUrl}
                   authToken={token}
                   onRegenerate={handleRegenerate}

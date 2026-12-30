@@ -518,7 +518,9 @@ export class ModelRouter {
 
     yield {
       type: "error",
-      error: "We couldn't generate a response. Please try again.",
+      error: /rate-limited|credits/i.test(lastError)
+        ? lastError
+        : "We couldn't generate a response. Please try again.",
       retryable: false,
     };
   }

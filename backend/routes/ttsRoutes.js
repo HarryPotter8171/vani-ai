@@ -14,6 +14,8 @@ const ttsRateLimit = createRateLimiter({
   windowMs: ELEVENLABS_RATE_LIMIT_WINDOW_MS,
   max: ELEVENLABS_RATE_LIMIT_MAX,
   message: "Too many speech requests. Please wait a moment.",
+  keyFn: (req) => req.user?.id || req.ip || "unknown",
+  prefix: "rl:tts",
 });
 
 router.use(requireAuth);

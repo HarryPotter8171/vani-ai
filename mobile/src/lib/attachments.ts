@@ -129,3 +129,87 @@ export function sanitizeFilename(raw: string, fallback = 'vani-image'): string {
     .slice(0, 48);
   return cleaned || fallback;
 }
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/heic': '.heic',
+  'image/heif': '.heic',
+  'image/bmp': '.bmp',
+  'application/pdf': '.pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.ms-excel': '.xls',
+  'text/csv': '.csv',
+  'text/plain': '.txt',
+  'text/markdown': '.md',
+};
+
+const EXT_TO_CANONICAL_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.heic': 'image/heic',
+  '.heif': 'image/heic',
+  '.bmp': 'image/bmp',
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+  '.csv': 'text/csv',
+  '.txt': 'text/plain',
+  '.md': 'text/markdown',
+  '.markdown': 'text/markdown',
+  '.zip': 'application/zip',
+};
+
+/**
+ * Normalize Android/iOS picker file metadata before multipart FormData upload
+ * so filenames always carry a valid extension and canonical MIME type.
+ */
+export function normalizeUploadFile(file: {
+  uri: string;
+  name?: string | null;
+  mimeType?: string | null;
+}): { uri: string; name: string; mimeType: string } {
+  let mime = String(file.mimeType || '').toLowerCase().trim();
+  if (mime === 'image/jpg') mime = 'image/jpeg';
+  if (mime === 'image/heif') mime = 'image/heic';
+
+  const rawName = String(file.name || '').trim().split('/').pop() || '';
+  const dotIdx = rawName.lastIndexOf('.');
+  let ext = dotIdx > 0 ? rawName.slice(dotIdx).toLowerCase() : '';
+
+  if (!ext || !EXT_TO_CANONICAL_MIME[ext]) {
+    const uriClean = String(file.uri || '').split('?')[0].split('#')[0];
+    const uriDot = uriClean.lastIndexOf('.');
+    const uriExt = uriDot > uriClean.lastIndexOf('/') ? uriClean.slice(uriDot).toLowerCase() : '';
+    if (uriExt && EXT_TO_CANONICAL_MIME[uriExt]) {
+      ext = uriExt;
+    } else if (MIME_TO_EXT[mime]) {
+      ext = MIME_TO_EXT[mime];
+    } else if (mime.startsWith('image/')) {
+      ext = '.jpg';
+    }
+  }
+
+  const base = (dotIdx > 0 ? rawName.slice(0, dotIdx) : rawName)
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || `upload-${Date.now()}`;
+  const finalName = ext ? `${base}${ext}` : base;
+  const finalMime =
+    (ext && EXT_TO_CANONICAL_MIME[ext]) ||
+    (mime && mime !== 'application/octet-stream' ? mime : 'application/octet-stream');
+
+  return {
+    uri: file.uri,
+    name: finalName,
+    mimeType: finalMime,
+  };
+}

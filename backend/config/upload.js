@@ -15,9 +15,9 @@ export const MAX_TOTAL_SIZE_BYTES = 50 * 1024 * 1024;
 /** Maximum files accepted in a single request. */
 export const MAX_FILES = 10;
 
-/** Upload endpoint rate limit (per client IP). */
+/** Upload endpoint rate limit (per authenticated user / client IP). */
 export const UPLOAD_RATE_LIMIT_WINDOW_MS = 60_000;
-export const UPLOAD_RATE_LIMIT_MAX = 40;
+export const UPLOAD_RATE_LIMIT_MAX = 60;
 
 /**
  * Allowed extensions → accepted MIME types.

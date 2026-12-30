@@ -30,6 +30,7 @@ import {
   fetchModels,
   fetchTtsVoices,
   fetchUserSettings,
+  updateUserSettings,
 } from '../lib/apiClient';
 import {
   clearLocalMetadataCache,
@@ -37,20 +38,31 @@ import {
   getAutoScrollEnabled,
   getCachedChatList,
   getCachedCustomInstructions,
+  getCachedMemoryEnabled,
+  getMessageDensity,
+  getResponseLanguage,
   getSelectedModelKey,
   getSendOnEnter,
+  getShowModelBadges,
   getTtsSpeed,
   getTtsVoiceId,
   getVoiceLanguage,
+  getWebSearchDefault,
   setAutoReadReplies,
   setAutoScrollEnabled,
   setCachedChatList,
   setCachedCustomInstructions,
+  setCachedMemoryEnabled,
+  setMessageDensity,
+  setResponseLanguage,
   setSelectedModelKey,
   setSendOnEnter,
+  setShowModelBadges,
   setTtsSpeed,
   setTtsVoiceId,
   setVoiceLanguage,
+  setWebSearchDefault,
+  type MessageDensity,
 } from '../lib/storage';
 import {
   FALLBACK_ELEVENLABS_VOICES,
@@ -123,7 +135,14 @@ export default function SettingsScreen() {
   // Hub stats
   const [chatCount, setChatCount] = useState(0);
   const [memoryCount, setMemoryCount] = useState(0);
+  const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [customInstructionsActive, setCustomInstructionsActive] = useState(false);
+  const [responseLanguage, setResponseLanguageState] =
+    useState<VoiceInputLanguage>('auto');
+
+  // Appearance extra
+  const [messageDensity, setMessageDensityState] =
+    useState<MessageDensity>('comfortable');
 
   // Models
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -133,6 +152,8 @@ export default function SettingsScreen() {
   const [loadingModels, setLoadingModels] = useState(false);
 
   // Chat preferences
+  const [webSearchDefault, setWebSearchDefaultState] = useState(false);
+  const [showModelBadges, setShowModelBadgesState] = useState(true);
   const [autoScroll, setAutoScroll] = useState(true);
   const [sendOnEnter, setSendOnEnterState] = useState(false);
 
@@ -151,7 +172,9 @@ export default function SettingsScreen() {
   const [draftUrl, setDraftUrl] = useState(apiBaseUrl);
   const [signingOut, setSigningOut] = useState(false);
 
-  const appVersion = Constants.expoConfig?.version || '1.0.0';
+  const appVersion = Constants.expoConfig?.version || '1.1.1';
+  const buildVersion =
+    String(Constants.expoConfig?.android?.versionCode ?? '').trim();
   const initials = getUserInitials(user?.name, user?.email);
 
   const refreshHealth = useCallback(async () => {
@@ -173,6 +196,11 @@ export default function SettingsScreen() {
       savedSpeed,
       savedAutoRead,
       savedLang,
+      savedMemoryEnabled,
+      savedDensity,
+      savedWebSearch,
+      savedModelBadges,
+      savedResponseLang,
     ] = await Promise.all([
       getCachedChatList(),
       getSelectedModelKey(),
@@ -183,6 +211,11 @@ export default function SettingsScreen() {
       getTtsSpeed(),
       getAutoReadReplies(),
       getVoiceLanguage(),
+      getCachedMemoryEnabled(),
+      getMessageDensity(),
+      getWebSearchDefault(),
+      getShowModelBadges(),
+      getResponseLanguage(),
     ]);
 
     setChatCount(cachedChats.length);
@@ -194,6 +227,11 @@ export default function SettingsScreen() {
     setSpeechSpeedState(savedSpeed);
     setAutoReadState(savedAutoRead);
     setVoiceLangState(savedLang);
+    setMemoryEnabled(savedMemoryEnabled);
+    setMessageDensityState(savedDensity);
+    setWebSearchDefaultState(savedWebSearch);
+    setShowModelBadgesState(savedModelBadges);
+    setResponseLanguageState(savedResponseLang);
 
     if (!token) return;
     setLoadingModels(true);
@@ -215,6 +253,10 @@ export default function SettingsScreen() {
       if (settingsRes?.customInstructions) {
         setCustomInstructionsActive(Boolean(settingsRes.customInstructions.enabled));
         void setCachedCustomInstructions(settingsRes.customInstructions);
+      }
+      if (settingsRes && typeof settingsRes.enabled === 'boolean') {
+        setMemoryEnabled(settingsRes.enabled);
+        void setCachedMemoryEnabled(settingsRes.enabled);
       }
       if (modelsRes) {
         setModels(Array.isArray(modelsRes.models) ? modelsRes.models : []);
@@ -565,6 +607,73 @@ export default function SettingsScreen() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
+
+          <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.navRow}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.surfaceVariant }]}>
+              <Ionicons name="bookmark-outline" size={18} color={colors.textSecondary} />
+            </View>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>
+              Remember things about me
+            </Text>
+            <Switch
+              value={memoryEnabled}
+              onValueChange={(next) => {
+                hapticSelection();
+                setMemoryEnabled(next);
+                void setCachedMemoryEnabled(next);
+                if (token) {
+                  void updateUserSettings(apiBaseUrl, token, { enabled: next }).catch(() => {
+                    setMemoryEnabled(!next);
+                    void setCachedMemoryEnabled(!next);
+                    showToast('Unable to update memory setting', 'error');
+                  });
+                }
+              }}
+              trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
+              thumbColor={memoryEnabled ? colors.accent : colors.textMuted}
+            />
+          </View>
+
+          <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={{ padding: spacing.md, gap: spacing.xs + 2 }}>
+            <Text style={[styles.subLabel, { color: colors.textSecondary }]}>
+              Response Language
+            </Text>
+            <View style={styles.segmented}>
+              {VOICE_LANGUAGE_OPTIONS.map((opt) => {
+                const selected = responseLanguage === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => {
+                      hapticSelection();
+                      setResponseLanguageState(opt.id);
+                      void setResponseLanguage(opt.id);
+                    }}
+                    style={[
+                      styles.segBtn,
+                      {
+                        backgroundColor: selected ? colors.accentSoft : colors.background,
+                        borderColor: selected ? colors.accent : colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segText,
+                        { color: selected ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         </View>
 
         {/* 3. Appearance */}
@@ -679,6 +788,48 @@ export default function SettingsScreen() {
               })}
             </View>
           </View>
+
+          <View style={styles.subBlock}>
+            <Text style={[styles.subLabel, { color: colors.textSecondary }]}>
+              Message Density
+            </Text>
+            <View style={styles.segmented}>
+              {(
+                [
+                  { id: 'comfortable', label: 'Comfortable' },
+                  { id: 'compact', label: 'Compact' },
+                ] as const
+              ).map((opt) => {
+                const selected = messageDensity === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => {
+                      hapticSelection();
+                      setMessageDensityState(opt.id);
+                      void setMessageDensity(opt.id);
+                    }}
+                    style={[
+                      styles.segBtn,
+                      {
+                        backgroundColor: selected ? colors.accentSoft : colors.background,
+                        borderColor: selected ? colors.accent : colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segText,
+                        { color: selected ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         </View>
 
         {/* 4. AI & Chat Preferences */}
@@ -770,6 +921,48 @@ export default function SettingsScreen() {
               }}
               trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
               thumbColor={sendOnEnter ? colors.accent : colors.textMuted}
+            />
+          </View>
+
+          <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.navRow}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.surfaceVariant }]}>
+              <Ionicons name="globe-outline" size={18} color={colors.textSecondary} />
+            </View>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>
+              Web Search by Default
+            </Text>
+            <Switch
+              value={webSearchDefault}
+              onValueChange={(v) => {
+                hapticSelection();
+                setWebSearchDefaultState(v);
+                void setWebSearchDefault(v);
+              }}
+              trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
+              thumbColor={webSearchDefault ? colors.accent : colors.textMuted}
+            />
+          </View>
+
+          <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.navRow}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.surfaceVariant }]}>
+              <Ionicons name="pricetag-outline" size={18} color={colors.textSecondary} />
+            </View>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>
+              Show Model Badges
+            </Text>
+            <Switch
+              value={showModelBadges}
+              onValueChange={(v) => {
+                hapticSelection();
+                setShowModelBadgesState(v);
+                void setShowModelBadges(v);
+              }}
+              trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
+              thumbColor={showModelBadges ? colors.accent : colors.textMuted}
             />
           </View>
         </View>
@@ -975,6 +1168,22 @@ export default function SettingsScreen() {
               {deletingChats ? 'Deleting chats…' : 'Delete All Chats'}
             </Text>
           </Pressable>
+
+          <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={[styles.navRow, { paddingVertical: spacing.sm }]}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.accentSoft }]}>
+              <Ionicons name="eye-off-outline" size={18} color={colors.accent} />
+            </View>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>
+                Temporary Chat
+              </Text>
+              <Text style={[styles.voiceSub, { color: colors.textMuted }]}>
+                Tap the eye-off icon in chat header for incognito turns that skip history & memory.
+              </Text>
+            </View>
+          </View>
         </View>
 
         {/* 7. About & System */}
@@ -992,7 +1201,10 @@ export default function SettingsScreen() {
               <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
             </View>
             <Text style={[styles.rowLabel, { color: colors.text }]}>App Version</Text>
-            <Text style={[styles.rowValue, { color: colors.textMuted }]}>v{appVersion}</Text>
+            <Text style={[styles.rowValue, { color: colors.textMuted }]}>
+              v{appVersion}
+              {buildVersion ? ` (${buildVersion})` : ''}
+            </Text>
           </View>
 
           <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />

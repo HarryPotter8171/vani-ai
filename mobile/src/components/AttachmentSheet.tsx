@@ -35,18 +35,21 @@ export function AttachmentSheet({
       icon: 'camera-outline' as const,
       label: 'Camera',
       color: '#5B8DEF',
+      delayMs: 320,
       onPress: onPickCamera,
     },
     {
       icon: 'images-outline' as const,
       label: 'Photos',
       color: '#10A37F',
+      delayMs: 320,
       onPress: onPickPhotos,
     },
     {
       icon: 'document-text-outline' as const,
       label: 'Files / PDF',
       color: '#8B7BFF',
+      delayMs: 320,
       onPress: onPickFiles,
     },
   ];
@@ -56,21 +59,35 @@ export function AttachmentSheet({
       icon: 'globe-outline' as const,
       label: 'Web Search',
       color: '#3B82F6',
+      delayMs: 0,
       onPress: onSelectWebSearch,
     },
     {
       icon: 'library-outline' as const,
       label: 'Deep Research',
       color: '#10A37F',
+      delayMs: 0,
       onPress: onSelectDeepResearch,
     },
     {
       icon: 'color-wand-outline' as const,
       label: 'Generate Image',
       color: '#D946EF',
+      delayMs: 0,
       onPress: onSelectGenerateImage,
     },
   ];
+
+  const triggerAction = (action: () => void, delayMs: number) => {
+    hapticLight();
+    onClose();
+    if (delayMs > 0) {
+      // Wait for Android Modal dismissal before launching Camera/Gallery/SAF Activity.
+      setTimeout(action, delayMs);
+    } else {
+      action();
+    }
+  };
 
   return (
     <Modal
@@ -100,11 +117,7 @@ export function AttachmentSheet({
             {mediaTiles.map((item) => (
               <Pressable
                 key={item.label}
-                onPress={() => {
-                  hapticLight();
-                  onClose();
-                  item.onPress();
-                }}
+                onPress={() => triggerAction(item.onPress, item.delayMs)}
                 accessibilityRole="button"
                 accessibilityLabel={item.label}
                 style={({ pressed }) => [
@@ -131,11 +144,7 @@ export function AttachmentSheet({
             {toolTiles.map((item) => (
               <Pressable
                 key={item.label}
-                onPress={() => {
-                  hapticLight();
-                  onClose();
-                  item.onPress();
-                }}
+                onPress={() => triggerAction(item.onPress, item.delayMs)}
                 accessibilityRole="button"
                 accessibilityLabel={item.label}
                 style={({ pressed }) => [
