@@ -1,10 +1,23 @@
+import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/** Absolute path to the on-disk upload directory (backend/uploads). */
-export const UPLOADS_DIR = path.resolve(__dirname, "../uploads");
+const isServerless =
+  process.env.VERCEL === "1" ||
+  Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+/**
+ * Absolute path to the on-disk upload directory.
+ * Serverless runtimes (Vercel) mount the app bundle read-only, so route temp
+ * uploads to os.tmpdir(); durable image/file copies live in MongoDB StoredFile.
+ */
+export const UPLOADS_DIR = process.env.VANI_UPLOADS_DIR
+  ? path.resolve(process.env.VANI_UPLOADS_DIR)
+  : isServerless
+    ? path.join(os.tmpdir(), "vani-uploads")
+    : path.resolve(__dirname, "../uploads");
 
 /** Per-file size cap — 25 MB. */
 export const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;

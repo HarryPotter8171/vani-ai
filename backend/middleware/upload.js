@@ -14,7 +14,11 @@ import {
   kindForExtension,
 } from "../config/upload.js";
 
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+try {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+} catch {
+  /* Deferred to per-request destination handler on restricted/serverless FS */
+}
 
 function getExtension(originalname = "") {
   return path.extname(originalname).toLowerCase();

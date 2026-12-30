@@ -441,7 +441,7 @@ export default function ChatScreen() {
       }
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        quality: 0.85,
+        quality: 0.7,
         exif: false,
       });
       if (result.canceled || !result.assets?.length) return;
@@ -475,7 +475,7 @@ export default function ChatScreen() {
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         selectionLimit: 5,
-        quality: 0.85,
+        quality: 0.7,
       });
       if (result.canceled || !result.assets?.length) return;
       enqueueFiles(
