@@ -424,7 +424,13 @@ export function interruptVoiceSession(
 export async function transcribeVoiceAudio(
   baseUrl: string,
   token: string,
-  params: { uri: string; mimeType: string; name?: string; sessionId?: string }
+  params: {
+    uri: string;
+    mimeType: string;
+    name?: string;
+    sessionId?: string;
+    language?: string;
+  }
 ): Promise<VoiceSttResponse> {
   const form = new FormData();
   form.append('audio', {
@@ -434,6 +440,9 @@ export async function transcribeVoiceAudio(
   } as unknown as Blob);
   if (params.sessionId) {
     form.append('sessionId', params.sessionId);
+  }
+  if (params.language && params.language !== 'auto') {
+    form.append('language', params.language);
   }
 
   let res: { status: number; responseText: string; cfMitigated: string | null };
@@ -473,7 +482,7 @@ export async function transcribeVoiceAudio(
 export function synthesizeVoiceTts(
   baseUrl: string,
   token: string,
-  payload: { text: string; sessionId?: string; speed?: number }
+  payload: { text: string; sessionId?: string; voice?: string; speed?: number }
 ): Promise<VoiceTtsResponse> {
   return apiRequest<VoiceTtsResponse>(baseUrl, '/voice/tts', {
     method: 'POST',

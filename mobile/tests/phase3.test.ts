@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   audioExtensionForMime,
+  computeMeterLevel,
+  formatRecordingDuration,
   formatVoiceError,
   getVoicePhaseLabel,
   stripMarkdownForSpeech,
@@ -21,7 +23,7 @@ describe('voiceHelpers', () => {
     assert.equal(getVoicePhaseLabel('listening', true), 'Microphone muted');
     assert.equal(getVoicePhaseLabel('thinking', false), 'Thinking…');
     assert.equal(getVoicePhaseLabel('speaking', false), 'Speaking…');
-    assert.equal(getVoicePhaseLabel('error', false), 'Voice unavailable');
+    assert.equal(getVoicePhaseLabel('error', false), 'Microphone access needed');
   });
 
   it('formats quota 403/4403, rate limit 429, and permission errors clearly', () => {
@@ -43,6 +45,17 @@ describe('voiceHelpers', () => {
       '# Title\n\nCheck [Expo](https://expo.dev) and **this**:\n```js\nconsole.log(1);\n```'
     );
     assert.equal(out, 'Title Check Expo and this: code block omitted.');
+  });
+
+  it('formats recording durations and normalizes metering dB cleanly', () => {
+    assert.equal(formatRecordingDuration(0), '0:00');
+    assert.equal(formatRecordingDuration(4200), '0:04');
+    assert.equal(formatRecordingDuration(72500), '1:12');
+    assert.equal(computeMeterLevel(undefined), 0);
+    assert.equal(computeMeterLevel(-60), 0);
+    assert.equal(computeMeterLevel(-30), 0.5);
+    assert.equal(computeMeterLevel(0), 1);
+    assert.equal(computeMeterLevel(5), 1);
   });
 });
 

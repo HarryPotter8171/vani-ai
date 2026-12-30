@@ -1,5 +1,12 @@
 import { getGeminiClient } from "../geminiClient.js";
 import { sanitizeIdentityResponse } from "../identity/IdentityGuard.js";
+import { isBillingOrPermissionError } from "../openRouterHelper.js";
+import {
+  ELEVENLABS_MODEL,
+  ELEVENLABS_OUTPUT_FORMAT,
+  clampElevenLabsSpeed,
+  resolveElevenLabsVoiceId,
+} from "../elevenLabsTts.js";
 import {
   TTS_CHANNELS,
   TTS_MAX_CHARS,
@@ -67,8 +74,55 @@ function buildSpeakPrompt(cleanText) {
   );
 }
 
+async function synthesizeViaElevenLabs({ clean, voice, speed }) {
+  const apiKey = String(process.env.ELEVENLABS_API_KEY || "").trim();
+  if (!apiKey) return null;
+
+  const voiceId = resolveElevenLabsVoiceId(voice);
+  const clampedSpeed = clampElevenLabsSpeed(speed);
+  const url = new URL(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`);
+  url.searchParams.set("output_format", ELEVENLABS_OUTPUT_FORMAT);
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "xi-api-key": apiKey,
+      "Content-Type": "application/json",
+      Accept: "audio/mpeg",
+    },
+    body: JSON.stringify({
+      text: clean,
+      model_id: ELEVENLABS_MODEL,
+      ...(clampedSpeed != null ? { voice_settings: { speed: clampedSpeed } } : {}),
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    console.warn("[voice/tts] ElevenLabs fallback failed:", res.status, detail.slice(0, 200));
+    return null;
+  }
+
+  const audioBuf = Buffer.from(await res.arrayBuffer());
+  if (!audioBuf.length) return null;
+
+  return {
+    audioBase64: audioBuf.toString("base64"),
+    mimeType: "audio/mpeg",
+    format: "mp3",
+    sampleRate: 44100,
+    channels: 1,
+    sampleWidth: 2,
+    voice: voiceId,
+    speed: clampedSpeed ?? clampSpeed(speed),
+    model: ELEVENLABS_MODEL,
+    charCount: clean.length,
+  };
+}
+
 /**
- * Synthesize speech via Gemini TTS. Tries fallback models on failure.
+ * Synthesize speech using ElevenLabs (`ELEVENLABS_API_KEY`) first, falling back
+ * to Gemini TTS only if ElevenLabs is unset or unavailable.
  * @param {{ text: string, voice?: string, speed?: number }} input
  */
 export async function synthesizeSpeech({ text, voice, speed }) {
@@ -84,6 +138,13 @@ export async function synthesizeSpeech({ text, voice, speed }) {
     err.status = 400;
     err.code = "TEXT_TOO_LONG";
     throw err;
+  }
+
+  try {
+    const elevenResult = await synthesizeViaElevenLabs({ clean, voice, speed });
+    if (elevenResult) return elevenResult;
+  } catch (err) {
+    console.warn("[voice/tts] ElevenLabs error, falling back:", err?.message || err);
   }
 
   const voiceName = resolveVoice(voice);
@@ -131,11 +192,14 @@ export async function synthesizeSpeech({ text, voice, speed }) {
     }
   }
 
+  const friendly = isBillingOrPermissionError(lastError);
   const error = new Error(
-    lastError?.message || "Text-to-speech is temporarily unavailable."
+    friendly
+      ? "Voice speech synthesis is temporarily unavailable."
+      : lastError?.message || "Text-to-speech is temporarily unavailable."
   );
-  error.status = 502;
-  error.code = "TTS_FAILED";
+  error.status = friendly ? 503 : 502;
+  error.code = friendly ? "TTS_UNAVAILABLE" : "TTS_FAILED";
   error.cause = lastError;
   throw error;
 }

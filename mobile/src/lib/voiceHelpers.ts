@@ -4,7 +4,7 @@ export function getVoicePhaseLabel(phase: VoicePhase, muted: boolean): string {
   if (phase === 'listening') return muted ? 'Microphone muted' : 'Listening…';
   if (phase === 'thinking') return 'Thinking…';
   if (phase === 'speaking') return 'Speaking…';
-  if (phase === 'error') return 'Voice unavailable';
+  if (phase === 'error') return 'Microphone access needed';
   return 'Tap to speak';
 }
 
@@ -19,10 +19,27 @@ export function formatVoiceError(err: unknown): string {
   if (status === 429) {
     return 'Too many voice requests. Please pause a moment and try again.';
   }
+  if (code === 'STT_UNAVAILABLE' || code === 'TTS_UNAVAILABLE') {
+    return message || 'Voice service is temporarily unavailable. Please try again.';
+  }
   if (/permission/i.test(message)) {
     return 'Microphone permission is required for voice mode.';
   }
   return message || 'Something went wrong with voice mode. Please try again.';
+}
+
+export function formatRecordingDuration(durationMillis: number): string {
+  const totalSec = Math.max(0, Math.floor((durationMillis || 0) / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+/** Map native dB metering (-60..0) to a normalized 0..1 level for orb pulsing. */
+export function computeMeterLevel(metering?: number): number {
+  if (typeof metering !== 'number' || !Number.isFinite(metering)) return 0;
+  const clamped = Math.max(-60, Math.min(0, metering));
+  return Math.round(((clamped + 60) / 60) * 100) / 100;
 }
 
 export function audioExtensionForMime(mimeType?: string, format?: string): string {

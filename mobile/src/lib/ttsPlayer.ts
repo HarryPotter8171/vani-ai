@@ -59,6 +59,8 @@ export async function playAudioBytes(
     allowsRecording: false,
     playsInSilentMode: true,
     shouldPlayInBackground: false,
+    shouldRouteThroughEarpiece: false,
+    interruptionMode: 'doNotMix',
   });
 
   const file = new File(Paths.cache, `vani-tts-${Date.now()}.${extension}`);
