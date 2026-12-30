@@ -140,7 +140,7 @@ export async function setMessageDensity(density: MessageDensity): Promise<void> 
   await AsyncStorage.setItem(STORAGE_KEYS.MESSAGE_DENSITY, density);
 }
 
-export const getShowModelBadges = () => getBooleanPref(STORAGE_KEYS.SHOW_MODEL_BADGES, true);
+export const getShowModelBadges = () => getBooleanPref(STORAGE_KEYS.SHOW_MODEL_BADGES, false);
 export const setShowModelBadges = (v: boolean) =>
   setBooleanPref(STORAGE_KEYS.SHOW_MODEL_BADGES, v);
 

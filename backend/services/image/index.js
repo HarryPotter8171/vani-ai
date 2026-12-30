@@ -77,10 +77,11 @@ export function sanitizeAssistantDelta(text) {
   );
   out = out.replace(/\b[A-Za-z0-9+/]{200,}={0,2}\b/g, "");
   out = out.replace(/\n{3,}/g, "\n\n");
-  // Preserve whitespace boundaries between streamed deltas; callers concatenate
-  // chunks and tests expect spaces to remain intact.
-  // However, if the delta is effectively empty (e.g. pure OCR flood), return "".
-  if (!out || !String(out).trim()) return "";
+  // Preserve whitespace-only streamed deltas (e.g. " ", "\n") emitted by
+  // LLMs between words; only drop chunks that became empty/blank because OCR
+  // or metadata scrubbing removed their content.
+  const modifiedByScrub = out !== text;
+  if (!out || (modifiedByScrub && !String(out).trim())) return "";
   return out;
 }
 

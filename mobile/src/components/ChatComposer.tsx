@@ -27,6 +27,8 @@ interface ChatComposerProps {
   onStop: () => void;
   onAttachPress: () => void;
   onVoicePress: () => void;
+  modelLabel: string;
+  onModelPress: () => void;
   isStreaming: boolean;
   keyboardOpen: boolean;
   attachments: PendingAttachment[];
@@ -48,6 +50,8 @@ export function ChatComposer({
   onStop,
   onAttachPress,
   onVoicePress,
+  modelLabel,
+  onModelPress,
   isStreaming,
   keyboardOpen,
   attachments,
@@ -183,16 +187,38 @@ export function ChatComposer({
                   ]}
                 >
                   {isImg ? (
-                    <Image source={imgSource} style={styles.thumbImg} contentFit="cover" />
+                    <>
+                      <Image source={imgSource} style={styles.thumbImg} contentFit="cover" />
+                      {att.status === 'uploading' ? (
+                        <View style={styles.overlay}>
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        </View>
+                      ) : att.status === 'error' ? (
+                        <Pressable
+                          onPress={() => onRetryAttachment(att.localId)}
+                          style={[styles.overlay, { backgroundColor: 'rgba(180,35,35,0.72)' }]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Retry upload"
+                        >
+                          <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                        </Pressable>
+                      ) : null}
+                    </>
                   ) : (
                     <View style={styles.fileChipInner}>
                       <View
-                        style={[styles.fileIconBox, { backgroundColor: colors.accentSoft }]}
+                        style={[
+                          styles.fileIconBox,
+                          {
+                            backgroundColor:
+                              att.status === 'error' ? colors.dangerSoft : colors.accentSoft,
+                          },
+                        ]}
                       >
                         <Ionicons
                           name="document-text-outline"
                           size={17}
-                          color={colors.accent}
+                          color={att.status === 'error' ? colors.danger : colors.accent}
                         />
                       </View>
                       <View style={styles.fileMeta}>
@@ -221,23 +247,31 @@ export function ChatComposer({
                               : formatFileSize(att.size) || att.kind.toUpperCase()}
                         </Text>
                       </View>
+                      {att.status === 'uploading' ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.accent}
+                          style={styles.fileTrailing}
+                        />
+                      ) : att.status === 'error' ? (
+                        <Pressable
+                          onPress={() => onRetryAttachment(att.localId)}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Retry uploading ${att.name}`}
+                          style={({ pressed }) => [
+                            styles.fileRetryBtn,
+                            {
+                              backgroundColor: colors.danger,
+                            },
+                            pressed && { opacity: 0.8 },
+                          ]}
+                        >
+                          <Ionicons name="refresh" size={14} color="#FFFFFF" />
+                        </Pressable>
+                      ) : null}
                     </View>
                   )}
-
-                  {att.status === 'uploading' ? (
-                    <View style={styles.overlay}>
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    </View>
-                  ) : att.status === 'error' ? (
-                    <Pressable
-                      onPress={() => onRetryAttachment(att.localId)}
-                      style={[styles.overlay, { backgroundColor: 'rgba(180,35,35,0.7)' }]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Retry upload"
-                    >
-                      <Ionicons name="refresh" size={18} color="#FFFFFF" />
-                    </Pressable>
-                  ) : null}
 
                   <Pressable
                     onPress={() => {
@@ -263,43 +297,72 @@ export function ChatComposer({
           </ScrollView>
         ) : null}
 
-        {/* Input Row */}
-        <View style={styles.inputRow}>
-          <Pressable
-            onPress={() => {
+        {/* Gemini-style 2-row composer: full-width input above, controls + model pill below */}
+        <TextInput
+          ref={inputRef}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textMuted}
+          multiline
+          blurOnSubmit={sendOnEnter}
+          returnKeyType={sendOnEnter ? 'send' : 'default'}
+          onSubmitEditing={() => {
+            if (sendOnEnter && canSend && !isStreaming) {
               hapticLight();
-              onAttachPress();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add attachment or tool"
-            style={({ pressed }) => [
-              styles.iconButton,
-              { backgroundColor: colors.surfaceVariant },
-              pressed && { opacity: 0.75 },
-            ]}
-          >
-            <Ionicons name="add" size={23} color={colors.textSecondary} />
-          </Pressable>
+              onSend();
+            }
+          }}
+          maxLength={12000}
+          textAlignVertical="top"
+          style={[styles.input, { color: colors.text }]}
+        />
 
-          <TextInput
-            ref={inputRef}
-            value={value}
-            onChangeText={onChangeText}
-            placeholder={placeholder}
-            placeholderTextColor={colors.textMuted}
-            multiline
-            blurOnSubmit={sendOnEnter}
-            returnKeyType={sendOnEnter ? 'send' : 'default'}
-            onSubmitEditing={() => {
-              if (sendOnEnter && canSend && !isStreaming) {
+        <View style={styles.controlRow}>
+          <View style={styles.leftControls}>
+            <Pressable
+              onPress={() => {
                 hapticLight();
-                onSend();
-              }
-            }}
-            maxLength={12000}
-            textAlignVertical="center"
-            style={[styles.input, { color: colors.text }]}
-          />
+                onAttachPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Add attachment or tool"
+              style={({ pressed }) => [
+                styles.iconButton,
+                { backgroundColor: colors.surfaceVariant },
+                pressed && { opacity: 0.75 },
+              ]}
+            >
+              <Ionicons name="add" size={22} color={colors.textSecondary} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                hapticSelection();
+                onModelPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Select model"
+              style={({ pressed }) => [
+                styles.composerModelPill,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderSubtle,
+                },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Ionicons name="sparkles" size={12} color={colors.accent} />
+              <Text
+                style={[styles.composerModelText, { color: colors.textSecondary }]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {modelLabel}
+              </Text>
+              <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
+            </Pressable>
+          </View>
 
           {isStreaming ? (
             <Pressable
@@ -331,7 +394,7 @@ export function ChatComposer({
                 pressed && { opacity: 0.78 },
               ]}
             >
-              <Ionicons name="mic-outline" size={21} color={colors.accent} />
+              <Ionicons name="mic-outline" size={20} color={colors.accent} />
             </Pressable>
           ) : (
             <Pressable
@@ -374,11 +437,12 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs + 2,
   },
   floatingCard: {
-    borderRadius: 28,
+    borderRadius: 24,
     borderWidth: 1,
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: spacing.xs + 2,
-    gap: spacing.xs,
+    paddingHorizontal: spacing.sm + 2,
+    paddingTop: spacing.xs + 2,
+    paddingBottom: spacing.xs + 4,
+    gap: 2,
     elevation: 6,
     shadowColor: '#000',
     shadowOpacity: 0.24,
@@ -425,11 +489,12 @@ const styles = StyleSheet.create({
   },
   fileChip: {
     height: 62,
-    maxWidth: 205,
+    maxWidth: 248,
     borderRadius: radius.md,
     borderWidth: 1,
     justifyContent: 'center',
     paddingHorizontal: spacing.sm + 2,
+    paddingRight: spacing.sm + 4,
     position: 'relative',
   },
   fileChipInner: {
@@ -446,7 +511,19 @@ const styles = StyleSheet.create({
   },
   fileMeta: {
     flexShrink: 1,
-    maxWidth: 132,
+    maxWidth: 144,
+    minWidth: 68,
+  },
+  fileTrailing: {
+    marginLeft: 2,
+  },
+  fileRetryBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
   },
   fileName: {
     fontSize: 12.5,
@@ -475,32 +552,55 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 3,
   },
-  inputRow: {
+  controlRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.xs + 2,
-    minHeight: 46,
+    minHeight: 40,
+  },
+  leftControls: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    minWidth: 0,
   },
   iconButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  composerModelPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 34,
+    maxWidth: '72%',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm + 4,
+  },
+  composerModelText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
   input: {
-    flex: 1,
+    width: '100%',
     fontSize: 15.5,
     lineHeight: 22,
-    maxHeight: 140,
-    minHeight: 42,
-    paddingTop: 10,
-    paddingBottom: 10,
+    maxHeight: 132,
+    minHeight: 38,
+    paddingTop: spacing.xs + 2,
+    paddingBottom: spacing.xs,
     paddingHorizontal: spacing.xs,
   },
   sendButton: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

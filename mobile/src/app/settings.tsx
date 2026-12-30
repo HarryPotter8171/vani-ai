@@ -43,7 +43,6 @@ import {
   getResponseLanguage,
   getSelectedModelKey,
   getSendOnEnter,
-  getShowModelBadges,
   getTtsSpeed,
   getTtsVoiceId,
   getVoiceLanguage,
@@ -57,7 +56,6 @@ import {
   setResponseLanguage,
   setSelectedModelKey,
   setSendOnEnter,
-  setShowModelBadges,
   setTtsSpeed,
   setTtsVoiceId,
   setVoiceLanguage,
@@ -153,7 +151,6 @@ export default function SettingsScreen() {
 
   // Chat preferences
   const [webSearchDefault, setWebSearchDefaultState] = useState(false);
-  const [showModelBadges, setShowModelBadgesState] = useState(true);
   const [autoScroll, setAutoScroll] = useState(true);
   const [sendOnEnter, setSendOnEnterState] = useState(false);
 
@@ -177,7 +174,7 @@ export default function SettingsScreen() {
     setAvatarError(false);
   }, [user?.avatar]);
 
-  const appVersion = Constants.expoConfig?.version || '1.1.2';
+  const appVersion = Constants.expoConfig?.version || '1.1.3';
   const buildVersion =
     String(Constants.expoConfig?.android?.versionCode ?? '').trim();
   const initials = getUserInitials(user?.name, user?.email);
@@ -204,7 +201,6 @@ export default function SettingsScreen() {
       savedMemoryEnabled,
       savedDensity,
       savedWebSearch,
-      savedModelBadges,
       savedResponseLang,
     ] = await Promise.all([
       getCachedChatList(),
@@ -219,7 +215,6 @@ export default function SettingsScreen() {
       getCachedMemoryEnabled(),
       getMessageDensity(),
       getWebSearchDefault(),
-      getShowModelBadges(),
       getResponseLanguage(),
     ]);
 
@@ -235,7 +230,6 @@ export default function SettingsScreen() {
     setMemoryEnabled(savedMemoryEnabled);
     setMessageDensityState(savedDensity);
     setWebSearchDefaultState(savedWebSearch);
-    setShowModelBadgesState(savedModelBadges);
     setResponseLanguageState(savedResponseLang);
 
     if (!token) return;
@@ -948,27 +942,6 @@ export default function SettingsScreen() {
               }}
               trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
               thumbColor={webSearchDefault ? colors.accent : colors.textMuted}
-            />
-          </View>
-
-          <View style={[styles.rowDivider, { backgroundColor: colors.borderSubtle }]} />
-
-          <View style={styles.navRow}>
-            <View style={[styles.rowIcon, { backgroundColor: colors.surfaceVariant }]}>
-              <Ionicons name="pricetag-outline" size={18} color={colors.textSecondary} />
-            </View>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>
-              Show Model Badges
-            </Text>
-            <Switch
-              value={showModelBadges}
-              onValueChange={(v) => {
-                hapticSelection();
-                setShowModelBadgesState(v);
-                void setShowModelBadges(v);
-              }}
-              trackColor={{ false: colors.surfaceVariant, true: colors.accentSoft }}
-              thumbColor={showModelBadges ? colors.accent : colors.textMuted}
             />
           </View>
         </View>

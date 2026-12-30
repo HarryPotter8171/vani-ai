@@ -81,4 +81,11 @@ describe("sanitizeAssistantDelta", () => {
     ].join("\n");
     expect(sanitizeAssistantDelta(flood)).toBe("");
   });
+
+  it("preserves whitespace-only streamed token deltas", () => {
+    const tokens = ["No,", " ", "I'm", " ", "VANI.", " ", "How", " ", "can", " ", "I", " ", "help", " ", "in", " ", "a", " ", "moment?"];
+    const joined = tokens.map((t) => sanitizeAssistantDelta(t)).join("");
+    expect(joined).toBe("No, I'm VANI. How can I help in a moment?");
+    expect(sanitizeAssistantDelta("\n")).toBe("\n");
+  });
 });

@@ -1,5 +1,12 @@
 import { SseParser } from './sseParser';
 import { normalizeUploadFile } from './attachments';
+import {
+  friendlyHttpErrorMessage,
+  isCloudflareChallenge,
+  sendMultipartXhr,
+  type XhrLike,
+} from './httpHelpers';
+export { friendlyHttpErrorMessage, isCloudflareChallenge, type XhrLike };
 import type {
   AuthResponse,
   AuthUser,
@@ -233,48 +240,9 @@ export interface UploadableLocalFile {
   mimeType: string;
 }
 
-export function isCloudflareChallenge(
-  cfMitigatedHeader: string | null | undefined,
-  bodyText = ''
-): boolean {
-  if (String(cfMitigatedHeader || '').toLowerCase().includes('challenge')) {
-    return true;
-  }
-  return /__cf_chl_|challenges\.cloudflare\.com/i.test(bodyText);
-}
 
-export function friendlyHttpErrorMessage(
-  status: number,
-  json: Record<string, unknown> | null,
-  fallbackPrefix: string,
-  cfChallenge = false
-): string {
-  if (cfChallenge) {
-    return 'Server edge security check blocked this request (Cloudflare challenge). Try switching networks (Wi-Fi / mobile data) or try again shortly.';
-  }
-  if (typeof json?.error === 'string' && json.error.trim()) {
-    return json.error.trim();
-  }
-  if (status === 429) {
-    return 'Too many requests right now. Please wait a few seconds and try again.';
-  }
-  if (status === 502 || status === 503 || status === 504) {
-    return 'Server is waking up or temporarily busy. Please try again in a moment.';
-  }
-  return `${fallbackPrefix} (${status})`;
-}
 
-/**
- * Upload one or more files via multipart `POST /api/files/upload` using the
- * backend's `"files"` field name. Leaves `Content-Type` unset so fetch/OkHttp
- * automatically appends the multipart boundary.
- */
-export async function uploadFilesMultipart(
-  baseUrl: string,
-  token: string,
-  files: UploadableLocalFile[],
-  attempt = 0
-): Promise<UploadedFileMeta[]> {
+export function buildMultipartUploadFormData(files: UploadableLocalFile[]): FormData {
   const form = new FormData();
   for (const raw of files) {
     const file = normalizeUploadFile(raw);
@@ -284,19 +252,34 @@ export async function uploadFilesMultipart(
       type: file.mimeType,
     } as unknown as Blob);
   }
+  return form;
+}
 
-  let res: Response;
+/**
+ * Upload one or more files via multipart `POST /api/files/upload` using native
+ * XMLHttpRequest instead of `expo/fetch`, because Expo's winter fetch polyfill
+ * throws `Unsupported FormDataPart implementation` for React Native `{ uri, name, type }`
+ * parts on Android. Leaves `Content-Type` unset so OkHttp adds the boundary.
+ */
+export async function uploadFilesMultipart(
+  baseUrl: string,
+  token: string,
+  files: UploadableLocalFile[],
+  attempt = 0,
+  xhrFactory?: () => XhrLike
+): Promise<UploadedFileMeta[]> {
+  const form = buildMultipartUploadFormData(files);
+  let res: { status: number; responseText: string; cfMitigated: string | null };
   try {
-    res = await fetch(`${baseUrl}/files/upload`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: form,
-    });
+    res = await sendMultipartXhr(`${baseUrl}/files/upload`, token, form, { xhrFactory });
   } catch (err) {
-    const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+    if (err instanceof Error && err.message === 'TIMEOUT') {
+      throw new ApiError('Upload timed out. Please try again.', 0, 'TIMEOUT');
+    }
+    const detail =
+      err instanceof Error && err.message && err.message !== 'NETWORK_ERROR'
+        ? ` (${err.message})`
+        : '';
     throw new ApiError(
       `Upload failed. Check your connection and try again.${detail}`,
       0,
@@ -304,11 +287,11 @@ export async function uploadFilesMultipart(
     );
   }
 
-  const text = await res.text();
-  const cfChallenge = isCloudflareChallenge(res.headers.get('cf-mitigated'), text);
+  const text = res.responseText || '';
+  const cfChallenge = isCloudflareChallenge(res.cfMitigated, text);
   if (res.status === 429 && !cfChallenge && attempt < 1) {
     await new Promise((r) => setTimeout(r, 1500));
-    return uploadFilesMultipart(baseUrl, token, files, attempt + 1);
+    return uploadFilesMultipart(baseUrl, token, files, attempt + 1, xhrFactory);
   }
 
   let json: Record<string, unknown> | null = null;
@@ -320,7 +303,7 @@ export async function uploadFilesMultipart(
     }
   }
 
-  if (!res.ok) {
+  if (res.status < 200 || res.status >= 300) {
     const message = friendlyHttpErrorMessage(res.status, json, 'Upload failed', cfChallenge);
     const code = cfChallenge
       ? 'CLOUDFLARE_CHALLENGE'
@@ -453,21 +436,15 @@ export async function transcribeVoiceAudio(
     form.append('sessionId', params.sessionId);
   }
 
-  let res: Response;
+  let res: { status: number; responseText: string; cfMitigated: string | null };
   try {
-    res = await fetch(`${baseUrl}/voice/stt`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: form,
-    });
+    res = await sendMultipartXhr(`${baseUrl}/voice/stt`, token, form);
   } catch {
     throw new ApiError('Unable to reach voice transcription service.', 0, 'NETWORK_ERROR');
   }
 
-  const text = await res.text();
+  const text = res.responseText || '';
+  const cfChallenge = isCloudflareChallenge(res.cfMitigated, text);
   let json: Record<string, unknown> | null = null;
   if (text) {
     try {
@@ -476,11 +453,18 @@ export async function transcribeVoiceAudio(
       json = null;
     }
   }
-  if (!res.ok) {
-    const message =
-      (typeof json?.error === 'string' && json.error) ||
-      `Transcription failed (${res.status})`;
-    const code = typeof json?.code === 'string' ? json.code : undefined;
+  if (res.status < 200 || res.status >= 300) {
+    const message = friendlyHttpErrorMessage(
+      res.status,
+      json,
+      'Transcription failed',
+      cfChallenge
+    );
+    const code = cfChallenge
+      ? 'CLOUDFLARE_CHALLENGE'
+      : typeof json?.code === 'string'
+        ? json.code
+        : undefined;
     throw new ApiError(message, res.status, code);
   }
   return (json as unknown as VoiceSttResponse) ?? { transcript: '' };

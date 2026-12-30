@@ -366,24 +366,12 @@ export const MessageRow = React.memo(function MessageRow({
 
   return (
     <View style={[styles.assistantRow, compact && { marginBottom: spacing.lg }]}>
-      {/* Clean editorial header — no heavy box around response */}
+      {/* Clean editorial header — only VANI icon + label */}
       <View style={styles.assistantHeader}>
         <View style={[styles.avatar, { backgroundColor: colors.accentSoft }]}>
           <Ionicons name="sparkles" size={13} color={colors.accent} />
         </View>
         <Text style={[styles.brandLabel, { color: colors.text }]}>VANI</Text>
-        {showModelBadge && message.meta?.model ? (
-          <View
-            style={[
-              styles.modelBadge,
-              { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
-            ]}
-          >
-            <Text style={[styles.modelTag, { color: colors.textSecondary }]} numberOfLines={1}>
-              {message.meta.model}
-            </Text>
-          </View>
-        ) : null}
       </View>
 
       {reasoningText ? (

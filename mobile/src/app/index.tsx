@@ -56,7 +56,6 @@ import {
   getMessageDensity,
   getSelectedModelKey,
   getSendOnEnter,
-  getShowModelBadges,
   getTtsSpeed,
   getTtsVoiceId,
   getWebSearchDefault,
@@ -126,7 +125,6 @@ export default function ChatScreen() {
   const [ttsVoiceIdPref, setTtsVoiceIdPref] = useState<string | null>(null);
   const [ttsSpeedPref, setTtsSpeedPref] = useState<number>(1);
   const [messageDensityPref, setMessageDensityPref] = useState<MessageDensity>('comfortable');
-  const [showModelBadgesPref, setShowModelBadgesPref] = useState(true);
   const [webSearchDefaultPref, setWebSearchDefaultPref] = useState(false);
   const composerInputRef = useRef<ChatComposerInputRef | null>(null);
 
@@ -247,7 +245,6 @@ export default function ChatScreen() {
         getTtsSpeed(),
         getSelectedModelKey(),
         getMessageDensity(),
-        getShowModelBadges(),
         getWebSearchDefault(),
       ]).then(
         ([
@@ -258,7 +255,6 @@ export default function ChatScreen() {
           speed,
           savedModel,
           density,
-          badges,
           webSearchDef,
         ]) => {
           if (!active) return;
@@ -269,7 +265,6 @@ export default function ChatScreen() {
           setTtsSpeedPref(speed);
           if (savedModel) setSelectedModelKeyState(savedModel);
           setMessageDensityPref(density);
-          setShowModelBadgesPref(badges);
           setWebSearchDefaultPref(webSearchDef);
         }
       );
@@ -1262,26 +1257,10 @@ export default function ChatScreen() {
             <Ionicons name="menu" size={24} color={colors.text} />
           </Pressable>
 
-          <Pressable
-            onPress={() => {
-              Keyboard.dismiss();
-              hapticSelection();
-              setModelSheetOpen(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Select model"
-            style={({ pressed }) => [
-              styles.modelPill,
-              { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
-              pressed && { opacity: 0.8 },
-            ]}
-          >
-            <Ionicons name="sparkles" size={14} color={colors.accent} />
-            <Text style={[styles.modelPillText, { color: colors.text }]} numberOfLines={1}>
-              {activeModelLabel}
-            </Text>
-            <Ionicons name="chevron-down" size={15} color={colors.textMuted} />
-          </Pressable>
+          <View style={styles.headerBrandWrap}>
+            <Ionicons name="sparkles" size={16} color={colors.accent} />
+            <Text style={[styles.headerBrandText, { color: colors.text }]}>VANI</Text>
+          </View>
 
           <View style={styles.rightActions}>
             <Pressable
@@ -1375,7 +1354,6 @@ export default function ChatScreen() {
                   isBusy={isStreaming}
                   isSpeaking={speakingMessageId === item.id}
                   compact={messageDensityPref === 'compact'}
-                  showModelBadge={showModelBadgesPref}
                   apiBaseUrl={apiBaseUrl}
                   authToken={token}
                   onRegenerate={handleRegenerate}
@@ -1428,6 +1406,12 @@ export default function ChatScreen() {
             setSpeakingMessageId(null);
             Keyboard.dismiss();
             setVoiceOpen(true);
+          }}
+          modelLabel={activeModelLabel}
+          onModelPress={() => {
+            Keyboard.dismiss();
+            hapticSelection();
+            setModelSheetOpen(true);
           }}
           isStreaming={isStreaming}
           keyboardOpen={keyboardOpen}
@@ -1627,20 +1611,16 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
   },
-  modelPill: {
+  headerBrandWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 38,
-    maxWidth: '62%',
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    paddingHorizontal: spacing.md + 2,
+    marginLeft: spacing.lg,
   },
-  modelPillText: {
-    fontSize: 14,
-    fontWeight: '600',
-    flexShrink: 1,
+  headerBrandText: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   centerState: {
     flex: 1,
