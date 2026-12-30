@@ -461,6 +461,8 @@ html[data-glass="strong"] { --blur-glass: 40px; --glass-intensity: 1.25; }
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
   height: 100%;
   height: 100dvh;
 }
@@ -479,6 +481,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
   height: 100%;
   height: 100dvh;
   overflow: hidden;
@@ -486,6 +490,37 @@ body {
   position: fixed;
   inset: 0;
   width: 100%;
+}
+
+/* Native touch feel: crisp tap response and non-selectable UI chrome */
+header,
+nav,
+aside,
+button,
+a,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+header,
+nav,
+aside,
+button,
+[role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+pre,
+code,
+.prose-vani,
+.select-text {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 ::selection {
@@ -1814,6 +1849,13 @@ html.dark .vani-composer:focus-within {
     --text-chat: 16px;
   }
 
+  /* Prevent iOS Safari input auto-zoom on focus */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
   /* Promote compositor layers for the hot path only */
   .msg-enter,
   .msg-enter-user {
@@ -1834,6 +1876,8 @@ html.dark .vani-composer:focus-within {
   /* Hide scrollbars in the conversation — more ChatGPT-like */
   .custom-scrollbar {
     scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
   .custom-scrollbar::-webkit-scrollbar {
     display: none;

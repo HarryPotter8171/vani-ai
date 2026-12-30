@@ -270,8 +270,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
 
   const controlBtnClass = cn(
     'hover-lift flex shrink-0 items-center justify-center rounded-full',
-    /* 44px touch targets on mobile */
-    'h-10 w-10 max-md:h-11 max-md:w-11 md:h-8 md:w-8',
+    /* Comfortable tap targets on mobile; compact on desktop */
+    'h-10 w-10 md:h-8 md:w-8',
     'text-muted-foreground/70',
     'transition-all duration-normal ease-out',
     'hover:bg-surface-hover hover:text-foreground',
@@ -317,7 +317,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 // absolute/inline inside h-screen was clipped by overflow:hidden.
                 'max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[45]',
                 'max-md:mx-0 max-md:mt-0 max-md:flex max-md:w-full max-md:max-w-none max-md:justify-center',
-                'max-md:px-4 max-md:pb-6 max-md:mb-2',
+                'max-md:px-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]',
                 'max-md:transition-[bottom] max-md:duration-150 max-md:ease-out'
               )
             : cn(
@@ -327,7 +327,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 // Mobile: fixed to the visual viewport so 100vh chrome can't hide it.
                 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[45]',
                 'max-md:w-full max-md:max-w-none',
-                'max-md:px-4 max-md:pb-6 max-md:mb-2',
+                'max-md:px-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]',
                 'max-md:transition-[bottom] max-md:duration-150 max-md:ease-out'
               )
         )}
@@ -353,7 +353,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
             onDrop={handleDrop}
             className={cn(
               'vani-composer relative flex w-full flex-col',
-              'rounded-full',
+              'rounded-full max-md:rounded-[28px]',
               'bg-surface-input',
               'backdrop-blur-[var(--blur-glass)] backdrop-saturate-[1.8]',
               'border border-border/70',
@@ -474,24 +474,27 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
               )}
             </AnimatePresence>
 
-            {/* Single lightweight row ≈ 56–60px — wraps controls on narrow phones */}
+            {/* Desktop: single lightweight row · Mobile: Gemini-style 2-row floating composer */}
             <div
               className={cn(
-                'flex w-full min-w-0 items-center gap-0.5 px-2 max-md:gap-0 sm:gap-1 sm:px-2.5',
-                hasExtra ? 'min-h-[56px] py-2' : 'h-[56px]'
+                'max-md:grid max-md:w-full max-md:min-w-0 max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:gap-x-1 max-md:gap-y-0.5 max-md:px-2.5 max-md:pb-2 max-md:pt-1.5',
+                'md:flex md:w-full md:min-w-0 md:items-center md:gap-1 md:px-2.5',
+                hasExtra ? 'md:min-h-[56px] md:py-2' : 'md:h-[56px]'
               )}
             >
-              <ComposerPlusMenu
-                disabled={isLoading}
-                webSearchEnabled={webSearchEnabled}
-                deepResearchEnabled={deepResearchEnabled}
-                onUpload={() => fileInputRef.current?.click()}
-                onCamera={() => cameraInputRef.current?.click()}
-                onImage={() => imageInputRef.current?.click()}
-                onCanvas={onOpenCanvas}
-                onToggleWebSearch={onToggleWebSearch ? enableWebSearch : undefined}
-                onToggleDeepResearch={onToggleDeepResearch ? enableDeepResearch : undefined}
- />
+              <div className="max-md:col-start-1 max-md:row-start-2 md:shrink-0">
+                <ComposerPlusMenu
+                  disabled={isLoading}
+                  webSearchEnabled={webSearchEnabled}
+                  deepResearchEnabled={deepResearchEnabled}
+                  onUpload={() => fileInputRef.current?.click()}
+                  onCamera={() => cameraInputRef.current?.click()}
+                  onImage={() => imageInputRef.current?.click()}
+                  onCanvas={onOpenCanvas}
+                  onToggleWebSearch={onToggleWebSearch ? enableWebSearch : undefined}
+                  onToggleDeepResearch={onToggleDeepResearch ? enableDeepResearch : undefined}
+                />
+              </div>
 
               <textarea
                 ref={textareaRef}
@@ -505,7 +508,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 aria-label="Message input"
                 className={cn(
                   'min-w-0 flex-1 resize-none bg-transparent',
-                  'py-2.5 text-chat leading-[1.5] tracking-[-0.014em]',
+                  'max-md:col-span-3 max-md:row-start-1 max-md:w-full max-md:px-2 max-md:pb-1 max-md:pt-1.5 max-md:text-[16px]',
+                  'md:py-2.5 text-chat leading-[1.5] tracking-[-0.014em]',
                   'text-foreground',
                   'placeholder:text-muted-foreground/38',
                   /* Focus ring lives on the form shell (focus-within + --focus-ring) */
@@ -514,11 +518,11 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                   'custom-scrollbar overflow-y-auto transition-[height] duration-150 ease-out'
                 )}
                 style={{ height: MIN_TEXTAREA_HEIGHT, maxHeight: MAX_TEXTAREA_HEIGHT }}
- />
+              />
 
-              <div className="flex shrink-0 items-center gap-0 max-md:gap-0 sm:gap-0.5 pr-0.5">
+              <div className="max-md:contents md:flex md:shrink-0 md:items-center md:gap-0.5 md:pr-0.5">
                 {agents && onSelectAgent && (
-                  <div className="hidden min-[400px]:block">
+                  <div className="hidden md:block">
                     <AgentSelector
                       agents={agents}
                       selectedAgent={deepResearchEnabled ? null : selectedAgent}
@@ -531,50 +535,54 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                   </div>
                 )}
                 {onSelectModel && (
-                  <ModelSelector
-                    value={selectedModel}
-                    onChange={onSelectModel}
-                    disabled={isLoading}
-                    projectDefault={projectDefaultModel}
-                  />
+                  <div className="max-md:col-start-2 max-md:row-start-2 max-md:min-w-0 max-md:max-w-full max-md:justify-self-start">
+                    <ModelSelector
+                      value={selectedModel}
+                      onChange={onSelectModel}
+                      disabled={isLoading}
+                      projectDefault={projectDefaultModel}
+                    />
+                  </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={onOpenVoiceMode}
-                  disabled={isLoading || !onOpenVoiceMode}
-                  className={cn(
-                    controlBtnClass,
-                    onOpenVoiceMode && !isLoading && 'hover:text-primary'
-                  )}
-                  aria-label="Start voice mode"
-                  title="Live Mode"
-                >
-                  <Mic size={17} strokeWidth={1.75} />
-                </button>
+                <div className="flex shrink-0 items-center gap-0.5 max-md:col-start-3 max-md:row-start-2">
+                  <button
+                    type="button"
+                    onClick={onOpenVoiceMode}
+                    disabled={isLoading || !onOpenVoiceMode}
+                    className={cn(
+                      controlBtnClass,
+                      onOpenVoiceMode && !isLoading && 'hover:text-primary'
+                    )}
+                    aria-label="Start voice mode"
+                    title="Live Mode"
+                  >
+                    <Mic size={18} strokeWidth={1.75} className="md:h-[17px] md:w-[17px]" />
+                  </button>
 
-                <button
-                  type="submit"
-                  disabled={!canSend && !isLoading}
-                  className={cn(
-                    'hover-lift flex shrink-0 items-center justify-center rounded-full',
-                    'h-10 w-10 max-md:h-11 max-md:w-11 md:h-8 md:w-8',
-                    'transition-all duration-normal ease-apple',
-                    'touch-manipulation',
-                    canSend
-                      ? 'bg-accent text-text-on-accent shadow-[0_1px_2px_var(--accent-muted),0_4px_14px_var(--accent-glow)] hover:bg-accent-hover'
-                      : isLoading
-                        ? 'bg-accent/85 text-text-on-accent'
-                        : 'bg-surface-hover text-text-tertiary/40 cursor-not-allowed'
-                  )}
-                  aria-label={isLoading ? 'Stop generating' : 'Send message'}
-                >
-                  {isLoading ? (
-                    <Square size={10} strokeWidth={2.5} fill="currentColor" />
-                  ) : (
-                    <ArrowUp size={16} strokeWidth={2.5} />
-                  )}
-                </button>
+                  <button
+                    type="submit"
+                    disabled={!canSend && !isLoading}
+                    className={cn(
+                      'hover-lift flex shrink-0 items-center justify-center rounded-full',
+                      'h-10 w-10 md:h-8 md:w-8',
+                      'transition-all duration-normal ease-apple',
+                      'touch-manipulation',
+                      canSend
+                        ? 'bg-accent text-text-on-accent shadow-[0_1px_2px_var(--accent-muted),0_4px_14px_var(--accent-glow)] hover:bg-accent-hover'
+                        : isLoading
+                          ? 'bg-accent/85 text-text-on-accent'
+                          : 'bg-surface-hover text-text-tertiary/40 cursor-not-allowed'
+                    )}
+                    aria-label={isLoading ? 'Stop generating' : 'Send message'}
+                  >
+                    {isLoading ? (
+                      <Square size={10} strokeWidth={2.5} fill="currentColor" />
+                    ) : (
+                      <ArrowUp size={17} strokeWidth={2.5} className="md:h-4 md:w-4" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </form>

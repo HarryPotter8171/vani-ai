@@ -27,7 +27,6 @@ import type {
   MessageUsage,
   PendingAttachment,
 } from '@/lib/types';
-import UsageFooter from '@/components/models/UsageFooter';
 import VaniLogo from '@/components/brand/VaniLogo';
 import type { TtsState } from '@/components/chat/MessageActions';
 import { useLongPress } from '@/hooks/useLongPress';
@@ -205,8 +204,8 @@ function MessageComponent({
   feedback,
   pinned,
   attachments,
-  meta,
-  usage,
+  meta: _meta,
+  usage: _usage,
   activeArtifactId,
   onOpenArtifact,
   onArtifactsDetected,
@@ -235,6 +234,8 @@ function MessageComponent({
   regenerateDisabled,
 }: MessageProps) {
   void _isLatestAssistant;
+  void _meta;
+  void _usage;
   const isUser = role === 'user';
   const isFailed = !isUser && status === 'error' && !isStreaming;
   const hasAttachments = !!attachments?.length;
@@ -270,7 +271,6 @@ function MessageComponent({
   }, [isUser, isFailed, id, artifacts, onArtifactsDetected]);
 
   const showActions = !isUser && !isStreaming && !isFailed && !!content?.trim();
-  const showMeta = !isUser && !isStreaming && !isFailed && (!!usage || !!meta);
   const canContinue =
     !!wasInterrupted && !!onContinue && !isStreaming && !isFailed && !!content?.trim();
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
@@ -533,9 +533,6 @@ function MessageComponent({
                       className={cn(
                         'min-w-0 w-full max-w-full overflow-visible',
                         'text-foreground',
-                        'max-md:rounded-[20px] max-md:rounded-tl-[8px]',
-                        'max-md:bg-surface-secondary/80 max-md:px-3.5 max-md:py-3',
-                        'max-md:ring-1 max-md:ring-border-subtle/60',
                         isStreaming && content && 'streaming-text streaming-cursor',
                         'select-text touch-manipulation'
                       )}
@@ -583,8 +580,6 @@ function MessageComponent({
                       </div>
                     </div>
                   ) : null}
-
-                  {showMeta ? <UsageFooter usage={usage} meta={meta} /> : null}
 
                   {showActions ? (
                     <MessageActions

@@ -10,6 +10,7 @@ import AuthErrorBoundary from '@/components/AuthErrorBoundary';
 import { MonitoringInit } from '@/components/MonitoringInit';
 import { AudioUnlockInit } from '@/components/AudioUnlockInit';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import { PwaSupport } from '@/components/pwa/PwaSupport';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -20,6 +21,19 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: 'VANI AI',
   description: 'VANI — AI Operating System',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'VANI',
+  },
+  icons: {
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -27,8 +41,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  userScalable: false,
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0c0c0f' },
+    { media: '(prefers-color-scheme: dark)', color: '#0E0F14' },
     { media: '(prefers-color-scheme: light)', color: '#f2f0eb' },
   ],
 };
@@ -44,10 +59,11 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
+        <meta name="apple-mobile-web-app-capable" content="yes" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body
-        className={`${inter.variable} box-border flex h-dvh flex-col overflow-hidden font-sans antialiased pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] md:pt-0 md:pb-0`}
+        className={`${inter.variable} box-border flex h-dvh flex-col overflow-hidden font-sans antialiased`}
       >
         <a
           href="#main-content"
@@ -62,6 +78,7 @@ export default function RootLayout({
             <ThemeProvider>
               <ToastProvider>
                 <OfflineBanner />
+                <PwaSupport />
                 <ConfirmDialogProvider>
                   <AuthErrorBoundary>
                     <AuthGate>{children}</AuthGate>

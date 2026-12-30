@@ -704,7 +704,7 @@ function Sidebar({
             'shadow-2',
             'md:h-[calc(100vh-32px)]',
             'rounded-none md:rounded-[var(--radius-lg)]',
-            'max-md:pt-12 max-md:pb-8'
+            'max-md:pt-[env(safe-area-inset-top,0px)] max-md:pb-[env(safe-area-inset-bottom,0px)]'
           )}
         >
           {/* Brand + New Chat — stacked, never overlapping */}
@@ -868,7 +868,7 @@ function Sidebar({
           {/* Projects + Recent chats */}
           <div
             className={cn(
-              'custom-scrollbar mt-2 flex-1 space-y-5 overflow-y-auto py-1',
+              'custom-scrollbar mt-2 flex-1 space-y-5 overflow-y-auto py-1 max-md:overscroll-y-contain max-md:[-webkit-overflow-scrolling:touch]',
               rail ? 'hidden' : 'px-2.5'
             )}
           >

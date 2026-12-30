@@ -91,7 +91,7 @@ const VoiceModeHost = dynamic(() => import('@/components/voice/VoiceModeHost'), 
   ssr: false,
   loading: () => (
     <div
-      className="pointer-events-none fixed z-[84] bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] right-4 sm:bottom-8 sm:right-8"
+      className="pointer-events-none fixed z-[84] bottom-[max(7.75rem,calc(env(safe-area-inset-bottom,0px)+7.25rem))] right-4 sm:bottom-8 sm:right-8"
       aria-hidden
     >
       <CompactControlSkeleton className="h-12 w-12 sm:h-14 sm:w-14" />
@@ -2196,7 +2196,7 @@ export default function ChatPage() {
               : 'relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden'
           }
         >
-          <Header onToggleSidebar={handleToggleSidebar} />
+          <Header onToggleSidebar={handleToggleSidebar} onNewChat={handleNewChat} />
 
           {activeProject && !isEmptyHome ? (
             <ProjectWorkspaceBar
@@ -2219,8 +2219,8 @@ export default function ChatPage() {
             <div
               className={
                 isEmptyHome
-                  ? 'vani-chat-column flex w-full min-w-0 flex-col px-4 py-10 scroll-mt-0 md:px-8 max-md:pb-32 max-md:pt-20'
-                  : 'vani-chat-column flex min-w-0 flex-col px-4 pt-6 scroll-mt-0 md:px-8 md:pt-8 max-md:pt-20'
+                  ? 'vani-chat-column flex w-full min-w-0 flex-col px-4 py-10 scroll-mt-0 md:px-8 max-md:pb-40 max-md:pt-[calc(max(0.5rem,env(safe-area-inset-top,0px))+4rem)]'
+                  : 'vani-chat-column flex min-w-0 flex-col px-4 pt-6 scroll-mt-0 md:px-8 md:pt-8 max-md:pt-[calc(max(0.5rem,env(safe-area-inset-top,0px))+4rem)]'
               }
               style={{ paddingBottom: scrollBottomInset }}
             >
@@ -2531,7 +2531,7 @@ export default function ChatPage() {
         <Suspense
           fallback={
             <div
-              className="pointer-events-none fixed z-[84] bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] right-4 sm:bottom-8 sm:right-8"
+              className="pointer-events-none fixed z-[84] bottom-[max(7.75rem,calc(env(safe-area-inset-bottom,0px)+7.25rem))] right-4 sm:bottom-8 sm:right-8"
               aria-hidden
             >
               <CompactControlSkeleton className="h-14 w-14" />
