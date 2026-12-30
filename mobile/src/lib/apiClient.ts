@@ -46,7 +46,8 @@ interface RequestOptions {
 async function apiRequest<T>(
   baseUrl: string,
   path: string,
-  { method = 'GET', body, token, signal }: RequestOptions = {}
+  { method = 'GET', body, token, signal }: RequestOptions = {},
+  attempt = 0
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -79,6 +80,12 @@ async function apiRequest<T>(
   }
 
   const text = await res.text();
+  const cfChallenge = isCloudflareChallenge(res.headers.get('cf-mitigated'), text);
+  if (res.status === 429 && !cfChallenge && attempt < 1) {
+    await new Promise((r) => setTimeout(r, 1500));
+    return apiRequest<T>(baseUrl, path, { method, body, token, signal }, attempt + 1);
+  }
+
   let json: Record<string, unknown> | null = null;
   if (text) {
     try {
@@ -89,10 +96,12 @@ async function apiRequest<T>(
   }
 
   if (!res.ok) {
-    const message =
-      (typeof json?.error === 'string' && json.error) ||
-      `Request failed (${res.status})`;
-    const code = typeof json?.code === 'string' ? json.code : undefined;
+    const message = friendlyHttpErrorMessage(res.status, json, 'Request failed', cfChallenge);
+    const code = cfChallenge
+      ? 'CLOUDFLARE_CHALLENGE'
+      : typeof json?.code === 'string'
+        ? json.code
+        : undefined;
     throw new ApiError(message, res.status, code);
   }
 
@@ -224,16 +233,30 @@ export interface UploadableLocalFile {
   mimeType: string;
 }
 
-function friendlyHttpErrorMessage(
+export function isCloudflareChallenge(
+  cfMitigatedHeader: string | null | undefined,
+  bodyText = ''
+): boolean {
+  if (String(cfMitigatedHeader || '').toLowerCase().includes('challenge')) {
+    return true;
+  }
+  return /__cf_chl_|challenges\.cloudflare\.com/i.test(bodyText);
+}
+
+export function friendlyHttpErrorMessage(
   status: number,
   json: Record<string, unknown> | null,
-  fallbackPrefix: string
+  fallbackPrefix: string,
+  cfChallenge = false
 ): string {
+  if (cfChallenge) {
+    return 'Server edge security check blocked this request (Cloudflare challenge). Try switching networks (Wi-Fi / mobile data) or try again shortly.';
+  }
   if (typeof json?.error === 'string' && json.error.trim()) {
     return json.error.trim();
   }
   if (status === 429) {
-    return "Too many requests right now. Please wait a few seconds and try again.";
+    return 'Too many requests right now. Please wait a few seconds and try again.';
   }
   if (status === 502 || status === 503 || status === 504) {
     return 'Server is waking up or temporarily busy. Please try again in a moment.';
@@ -281,12 +304,13 @@ export async function uploadFilesMultipart(
     );
   }
 
-  if (res.status === 429 && attempt < 1) {
+  const text = await res.text();
+  const cfChallenge = isCloudflareChallenge(res.headers.get('cf-mitigated'), text);
+  if (res.status === 429 && !cfChallenge && attempt < 1) {
     await new Promise((r) => setTimeout(r, 1500));
     return uploadFilesMultipart(baseUrl, token, files, attempt + 1);
   }
 
-  const text = await res.text();
   let json: Record<string, unknown> | null = null;
   if (text) {
     try {
@@ -297,8 +321,12 @@ export async function uploadFilesMultipart(
   }
 
   if (!res.ok) {
-    const message = friendlyHttpErrorMessage(res.status, json, 'Upload failed');
-    const code = typeof json?.code === 'string' ? json.code : undefined;
+    const message = friendlyHttpErrorMessage(res.status, json, 'Upload failed', cfChallenge);
+    const code = cfChallenge
+      ? 'CLOUDFLARE_CHALLENGE'
+      : typeof json?.code === 'string'
+        ? json.code
+        : undefined;
     throw new ApiError(message, res.status, code);
   }
 
@@ -777,19 +805,30 @@ export function streamChat(params: StreamChatParams): StreamHandle {
       }
 
       if (xhr.status < 200 || xhr.status >= 300) {
+        const bodyText = xhr.responseText || '';
+        const cfChallenge = isCloudflareChallenge(
+          typeof xhr.getResponseHeader === 'function'
+            ? xhr.getResponseHeader('cf-mitigated')
+            : null,
+          bodyText
+        );
         let parsed: Record<string, unknown> | null = null;
         try {
-          parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+          parsed = JSON.parse(bodyText || '{}') as Record<string, unknown>;
         } catch {
           parsed = null;
         }
-        // Automatically retry once on transient edge/proxy 429 before surfacing error.
-        if (xhr.status === 429 && attempt < 1 && !aborted) {
+        // Automatically retry once on transient non-Cloudflare 429 before surfacing error.
+        if (xhr.status === 429 && !cfChallenge && attempt < 1 && !aborted) {
           retryTimer = setTimeout(() => startAttempt(attempt + 1), 1500);
           return;
         }
-        const message = friendlyHttpErrorMessage(xhr.status, parsed, 'Request failed');
-        const code = typeof parsed?.code === 'string' ? parsed.code : undefined;
+        const message = friendlyHttpErrorMessage(xhr.status, parsed, 'Request failed', cfChallenge);
+        const code = cfChallenge
+          ? 'CLOUDFLARE_CHALLENGE'
+          : typeof parsed?.code === 'string'
+            ? parsed.code
+            : undefined;
         finishOnce(() => params.onError(new ApiError(message, xhr.status, code)));
         return;
       }
@@ -819,7 +858,7 @@ export function streamChat(params: StreamChatParams): StreamHandle {
     };
     if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
     if (params.chatId && !params.temporary) payload.chatId = params.chatId;
-    if (params.model && params.model !== 'auto') payload.model = params.model;
+    if (params.model) payload.model = params.model;
     if (params.voiceMode) payload.voiceMode = true;
     if (params.temporary) payload.temporary = true;
     if (params.preferWebSearch) payload.preferWebSearch = true;

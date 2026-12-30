@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRateLimiter } from "../../../middleware/rateLimit.js";
+import { logger } from "../../../utils/logger.js";
 
 function mockReqRes({ ip = "1.2.3.4", forwardedFor } = {}) {
   const headers = {};
@@ -38,9 +39,17 @@ describe("middleware/rateLimit", () => {
     expect(res.headers["X-RateLimit-Remaining"]).toBe("2");
   });
 
-  it("blocks with 429 once the limit is exceeded", () => {
-    const limiter = createRateLimiter({ windowMs: 60_000, max: 2, message: "Slow down" });
+  it("blocks with 429 once the limit is exceeded and logs structured details", () => {
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const limiter = createRateLimiter({
+      windowMs: 60_000,
+      max: 2,
+      message: "Slow down",
+      prefix: "rl:test-log",
+    });
     const { req, res } = mockReqRes({ ip: "9.9.9.9" });
+    req.method = "GET";
+    req.originalUrl = "/api/chat/media";
     const next = vi.fn();
 
     limiter(req, res, next); // 1
@@ -51,6 +60,18 @@ describe("middleware/rateLimit", () => {
     expect(res.statusCode).toBe(429);
     expect(res.body).toEqual({ error: "Slow down" });
     expect(res.headers["Retry-After"]).toBeDefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prefix: "rl:test-log",
+        method: "GET",
+        route: "/api/chat/media",
+        key: "9.9.9.9",
+        limit: 2,
+        count: 3,
+      }),
+      "[rateLimit] 429 limit exceeded"
+    );
+    warnSpy.mockRestore();
   });
 
   it("tracks separate buckets per client key (IP)", () => {

@@ -69,14 +69,32 @@ export function createRateLimiter(options = {}) {
     if (count > max) {
       const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
       res.setHeader("Retry-After", String(retryAfter));
-      return false;
+      return { allowed: false, retryAfter };
     }
-    return true;
+    return { allowed: true, retryAfter: 0 };
+  }
+
+  function logRateLimitHit(req, key, count, retryAfter) {
+    logger.warn(
+      {
+        prefix,
+        method: req.method,
+        route: req.originalUrl || req.url,
+        key,
+        limit: max,
+        count,
+        retryAfter,
+      },
+      "[rateLimit] 429 limit exceeded"
+    );
   }
 
   function allowViaMemory(req, res, next) {
-    const { count, resetAt } = memoryStore.increment(keyFn(req));
-    if (respond(res, count, resetAt)) return next();
+    const key = keyFn(req);
+    const { count, resetAt } = memoryStore.increment(key);
+    const result = respond(res, count, resetAt);
+    if (result.allowed) return next();
+    logRateLimitHit(req, key, count, result.retryAfter);
     return res.status(429).json({ error: message });
   }
 
@@ -86,14 +104,17 @@ export function createRateLimiter(options = {}) {
     const redis = getRedisClient();
     if (!redis) return allowViaMemory(req, res, next);
 
-    const redisKey = `${prefix}:${keyFn(req)}`;
+    const key = keyFn(req);
+    const redisKey = `${prefix}:${key}`;
 
     redis
       .rateLimitIncr(redisKey, windowMs)
       .then((result) => {
         const [count, ttl] = result;
         const resetAt = Date.now() + (ttl > 0 ? ttl : windowMs);
-        if (respond(res, count, resetAt)) return next();
+        const outcome = respond(res, count, resetAt);
+        if (outcome.allowed) return next();
+        logRateLimitHit(req, key, count, outcome.retryAfter);
         return res.status(429).json({ error: message });
       })
       .catch((err) => {
