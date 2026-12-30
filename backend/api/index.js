@@ -1,3 +1,5 @@
+// Must execute before any static imports load pdfjs-dist (via pdf-parse).
+import "../config/serverlessPolyfills.js";
 import { configureMongoose, connectMongo, isMongoReady } from "../config/mongoReady.js";
 configureMongoose();
 
