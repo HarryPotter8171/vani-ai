@@ -2,9 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "regions": ["bom1"],
+  "installCommand": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --omit=dev",
+  "buildCommand": "",
+  "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "excludeFiles": "{tests/**,coverage/**,uploads/**,keys/**,.browser-data/**,.code-interpreter/**,scripts/**,*.md}"
     }
   },
   "rewrites": [
