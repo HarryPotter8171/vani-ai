@@ -138,6 +138,7 @@ export async function syncUser(req, res) {
         id: String(user._id),
         email: user.email,
         name: user.name,
+        avatar: user.avatar || "",
         provider: user.provider,
         role: user.role === "admin" ? "admin" : "user",
       },
@@ -321,6 +322,8 @@ export async function getMe(req, res) {
       id: req.user.id,
       email: req.user.email,
       name: req.user.name,
+      avatar: req.user.avatar || "",
+      provider: req.user.provider,
       role: req.user.role === "admin" ? "admin" : "user",
     },
   });

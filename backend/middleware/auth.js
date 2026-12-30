@@ -41,6 +41,7 @@ async function loadUserFromClaims(claims) {
     _id: user._id,
     email: user.email,
     name: user.name || "",
+    avatar: user.avatar || "",
     provider: user.provider,
     role: user.role === "admin" ? "admin" : "user",
   };

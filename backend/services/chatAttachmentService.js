@@ -1,5 +1,9 @@
 import fs from "fs/promises";
-import { resolveOwnedUploadedFile, resolveUploadedFile } from "./fileService.js";
+import {
+  readStoredFileFromMongo,
+  resolveOwnedFileOrMongo,
+  resolveUploadedFile,
+} from "./fileService.js";
 
 /**
  * Hydrate chat message attachments that reference uploaded files (by fileId)
@@ -48,10 +52,33 @@ function isUploadId(value) {
  * @param {string|null} [ownerId] — when set, enforces ownership
  */
 export async function attachmentFromUploadId(fileId, overrides = {}, ownerId = null) {
-  const file = ownerId
-    ? await resolveOwnedUploadedFile(fileId, ownerId)
-    : await resolveUploadedFile(fileId);
-  const buffer = await fs.readFile(file.absolutePath);
+  let file;
+  if (ownerId) {
+    file = await resolveOwnedFileOrMongo(fileId, ownerId);
+  } else {
+    try {
+      file = { ...(await resolveUploadedFile(fileId)), source: "disk" };
+    } catch (err) {
+      if (err.code !== "NOT_FOUND") throw err;
+      const doc = await readStoredFileFromMongo(fileId);
+      if (!doc?.data) throw err;
+      const buf = Buffer.isBuffer(doc.data)
+        ? doc.data
+        : Buffer.from(doc.data.buffer || doc.data);
+      file = {
+        id: doc.fileId,
+        filename: doc.filename,
+        mimeType: doc.mimeType,
+        size: doc.size || buf.length,
+        buffer: buf,
+        source: "mongo",
+      };
+    }
+  }
+  const buffer =
+    file.source === "mongo" && file.buffer
+      ? file.buffer
+      : await fs.readFile(file.absolutePath);
   const mimeType = overrides.mimeType || file.mimeType || "application/octet-stream";
   const name = overrides.name || file.filename;
 

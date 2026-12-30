@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -147,6 +147,11 @@ export function ChatHistoryDrawer({
   });
 
   const initials = getUserInitials(user?.name, user?.email);
+  const [avatarError, setAvatarError] = useState(false);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.avatar]);
 
   return (
     <>
@@ -296,6 +301,7 @@ export function ChatHistoryDrawer({
                 >
                   <Text
                     numberOfLines={1}
+                    ellipsizeMode="tail"
                     style={[
                       styles.chatTitle,
                       {
@@ -398,11 +404,12 @@ export function ChatHistoryDrawer({
                 pressed && { opacity: 0.85 },
               ]}
             >
-              {user?.avatar ? (
+              {user?.avatar && !avatarError ? (
                 <Image
                   source={{ uri: user.avatar }}
                   style={styles.avatarImage}
                   contentFit="cover"
+                  onError={() => setAvatarError(true)}
                 />
               ) : (
                 <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
@@ -531,6 +538,7 @@ const styles = StyleSheet.create({
   },
   chatTitle: {
     flex: 1,
+    minWidth: 0,
     fontSize: 14.5,
   },
   moreBtn: {

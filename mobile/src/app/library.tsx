@@ -35,6 +35,7 @@ export default function MediaLibraryScreen() {
   const insets = useSafeAreaInsets();
 
   const [items, setItems] = useState<MediaLibraryItem[]>([]);
+  const [failedIds, setFailedIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +50,7 @@ export default function MediaLibraryScreen() {
       try {
         const res = await fetchMediaLibrary(apiBaseUrl, token);
         setItems(Array.isArray(res.items) ? res.items : []);
+        setFailedIds(new Set());
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           await handleUnauthorized();
@@ -150,6 +152,11 @@ export default function MediaLibraryScreen() {
                 ? { uri: resolved.uri, headers: { Authorization: `Bearer ${token}` } }
                 : { uri: resolved.uri };
 
+            const showSparkle =
+              item.isGenerated === true ||
+              (item.isGenerated === undefined && item.role === 'assistant');
+            const failed = failedIds.has(item.id);
+
             return (
               <Pressable
                 onPress={() => {
@@ -169,13 +176,31 @@ export default function MediaLibraryScreen() {
                   pressed && { opacity: 0.8 },
                 ]}
               >
-                <Image
-                  source={source}
-                  style={styles.tileImage}
-                  contentFit="cover"
-                  transition={160}
-                />
-                {item.role === 'assistant' ? (
+                {failed ? (
+                  <View style={styles.tileFallback}>
+                    <Ionicons
+                      name="image-outline"
+                      size={24}
+                      color={colors.textMuted}
+                    />
+                  </View>
+                ) : (
+                  <Image
+                    source={source}
+                    style={styles.tileImage}
+                    contentFit="cover"
+                    transition={160}
+                    onError={() => {
+                      setFailedIds((prev) => {
+                        if (prev.has(item.id)) return prev;
+                        const next = new Set(prev);
+                        next.add(item.id);
+                        return next;
+                      });
+                    }}
+                  />
+                )}
+                {showSparkle && !failed ? (
                   <View style={styles.genBadge}>
                     <Ionicons name="sparkles" size={10} color="#FFFFFF" />
                   </View>
@@ -280,6 +305,12 @@ const styles = StyleSheet.create({
   tileImage: {
     width: '100%',
     height: '100%',
+  },
+  tileFallback: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   genBadge: {
     position: 'absolute',

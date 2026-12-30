@@ -99,4 +99,30 @@ describe("router/ModelRouter", () => {
     expect(decision.fallbacks.every((f) => f.provider !== "gemini")).toBe(true);
     expect(decision.fallbacks.length).toBeGreaterThan(0);
   });
+
+  it("routes simple greetings to Gemini 2.5 Flash under OpenRouter even on Pro plans", () => {
+    process.env.OPENROUTER_API_KEY = "sk-or-test";
+    resetProvidersForTests();
+    const router = new ModelRouter(new ProviderRegistry());
+
+    const autoGreeting = router.resolve({
+      model: "auto",
+      userMessage: "Hii",
+      planId: "pro",
+    });
+    expect(autoGreeting.model.key).toBe("openrouter/google/gemini-2.5-flash");
+    expect(autoGreeting.reason).toBe("auto:greeting");
+
+    const defaultGreeting = router.resolve({
+      userMessage: "Hello!",
+      planId: "pro",
+    });
+    expect(defaultGreeting.model.key).toBe("openrouter/google/gemini-2.5-flash");
+
+    const proDeepTask = router.resolve({
+      userMessage: "Please architect a distributed rate limiter across 4 regions",
+      planId: "pro",
+    });
+    expect(proDeepTask.model.key).toBe("openrouter/google/gemini-2.5-pro");
+  });
 });

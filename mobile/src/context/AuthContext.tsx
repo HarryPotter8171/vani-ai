@@ -66,8 +66,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetchMe(resolvedUrl, storedToken);
         if (active) {
-          setUser(res.user);
-          await setCachedUser(res.user);
+          const mergedUser: AuthUser = {
+            ...cachedUser,
+            ...res.user,
+            avatar: res.user.avatar || cachedUser?.avatar || '',
+          };
+          setUser(mergedUser);
+          await setCachedUser(mergedUser);
         }
       } catch (err) {
         // Clear session only when the server explicitly rejects the token.

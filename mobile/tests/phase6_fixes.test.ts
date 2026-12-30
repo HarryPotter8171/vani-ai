@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeUploadFile } from '../src/lib/attachments.ts';
+import { normalizeUploadFile, resolveAttachmentImageUrl } from '../src/lib/attachments.ts';
 
 describe('Android upload normalization fixes', () => {
   it('canonicalizes image/jpg and infers missing extensions for Android picker assets', () => {
@@ -47,5 +47,25 @@ describe('Android upload normalization fixes', () => {
       docx.mimeType,
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     );
+  });
+
+  it('resolves data URIs without auth header and API file URLs with auth header', () => {
+    const dataRes = resolveAttachmentImageUrl(
+      { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+      'https://vani-ai-si4x.onrender.com/api'
+    );
+    assert.deepEqual(dataRes, {
+      uri: 'data:image/png;base64,iVBORw0KGgo=',
+      needsAuth: false,
+    });
+
+    const apiRes = resolveAttachmentImageUrl(
+      { fileId: '22222222-2222-4222-8222-222222222222' },
+      'https://vani-ai-si4x.onrender.com/api'
+    );
+    assert.deepEqual(apiRes, {
+      uri: 'https://vani-ai-si4x.onrender.com/api/files/22222222-2222-4222-8222-222222222222/content',
+      needsAuth: true,
+    });
   });
 });

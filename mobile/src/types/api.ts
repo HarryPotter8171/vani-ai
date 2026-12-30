@@ -239,6 +239,7 @@ export interface MediaLibraryItem {
   size: number;
   imageUrl?: string;
   role: 'user' | 'assistant' | 'system';
+  isGenerated?: boolean;
   chatId: string;
   chatTitle: string;
   createdAt?: string;

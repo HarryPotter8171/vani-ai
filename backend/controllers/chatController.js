@@ -3,7 +3,11 @@ import Chat from "../models/Chat.js";
 import User from "../models/User.js";
 import { prepareMessages, streamAgentReply } from "../services/geminiService.js";
 import { hydrateChatMessages } from "../services/chatAttachmentService.js";
-import { storeGeneratedImage } from "../services/fileService.js";
+import {
+  findStoredFilesMetaByIds,
+  localFileExistsForId,
+  storeGeneratedImage,
+} from "../services/fileService.js";
 import { DEFAULT_CHAT_TITLE, generateChatTitle } from "../services/titleService.js";
 import { initTools } from "../tools/index.js";
 import {
@@ -448,8 +452,11 @@ export const getUserMedia = async (req, res) => {
       .limit(100)
       .lean();
 
-    const items = [];
+    const candidates = [];
+    const candidateFileIds = [];
     const seen = new Set();
+    const FILE_URL_ID_RE =
+      /\/api\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/content/i;
     for (const chat of chats) {
       for (const msg of chat.messages || []) {
         for (const att of msg.attachments || []) {
@@ -461,24 +468,50 @@ export const getUserMedia = async (req, res) => {
             mime.startsWith("image/") ||
             /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(att.name || "");
           if (!isImage) continue;
-          const fileId = att.fileId || att.id || null;
-          const dedupeKey = fileId || att.imageUrl;
+          const rawUrl = typeof att.imageUrl === "string" ? att.imageUrl : "";
+          const extractedFileId = rawUrl.match(FILE_URL_ID_RE)?.[1] || null;
+          const fileId = att.fileId || att.id || extractedFileId || null;
+          const dedupeKey = fileId || rawUrl;
           if (!dedupeKey || seen.has(dedupeKey)) continue;
           seen.add(dedupeKey);
-          items.push({
+          if (fileId) candidateFileIds.push(String(fileId));
+          candidates.push({
             id: String(dedupeKey),
             fileId: fileId ? String(fileId) : undefined,
             name: att.name || "Image",
             mimeType: att.mimeType || "image/png",
             size: att.size || 0,
-            imageUrl: att.imageUrl || (fileId ? `/api/files/${fileId}/content` : undefined),
+            imageUrl: rawUrl || (fileId ? `/api/files/${fileId}/content` : undefined),
             role: msg.role,
             chatId: String(chat._id),
             chatTitle: chat.title || "Chat",
             createdAt: msg.createdAt || chat.updatedAt,
+            _rawKind: kind,
           });
         }
       }
+    }
+
+    const mongoMetaMap = await findStoredFilesMetaByIds(candidateFileIds, userId);
+    const items = [];
+    for (const cand of candidates) {
+      const fid = cand.fileId;
+      const mongoMeta = fid ? mongoMetaMap.get(fid) : null;
+      const hasExternalOrDataUrl = Boolean(
+        cand.imageUrl &&
+          (/^data:image\//i.test(cand.imageUrl) ||
+            (/^https?:\/\//i.test(cand.imageUrl) && !FILE_URL_ID_RE.test(cand.imageUrl)))
+      );
+      if (fid && !mongoMeta && !hasExternalOrDataUrl) {
+        const onDisk = await localFileExistsForId(fid);
+        if (!onDisk) continue; // Filter dead ephemeral-disk entries so UI never renders blank squares.
+      }
+      const isGenerated =
+        typeof mongoMeta?.isGenerated === "boolean"
+          ? mongoMeta.isGenerated
+          : cand._rawKind === "generated" || cand.role === "assistant";
+      const { _rawKind: _unused, ...cleanItem } = cand;
+      items.push({ ...cleanItem, isGenerated });
     }
 
     res.json({ items, total: items.length });

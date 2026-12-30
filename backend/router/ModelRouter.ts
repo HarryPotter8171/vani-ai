@@ -48,6 +48,19 @@ function isOpenRouterActive(): boolean {
   return Boolean(String(process.env.OPENROUTER_API_KEY || "").trim());
 }
 
+/** Detect trivial greetings / acknowledgements so Auto & Pro priority never over-route to Pro reasoning models. */
+function isSimpleGreeting(text: string): boolean {
+  const normalized = String(text || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s']/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!normalized || normalized.length > 40) return false;
+  return /^(hi+|hey+|heyy+|hello+|helo+|hlo+|yo+|hola|namaste|sup|wassup|what'?s up|good morning|good afternoon|good evening|good night|gm|gn|how are you|how r u|kaise ho|kya haal|thanks|thank you|thx|ok|okay|hmm+|bye|goodbye)(\s+(vani|ai|bro|buddy|friend|there))?$/.test(
+    normalized
+  );
+}
+
 function openRouterUpstreamFamily(model: ModelInfo): string {
   const slash = model.id.indexOf("/");
   return slash > 0 ? model.id.slice(0, slash) : model.id;
@@ -139,10 +152,12 @@ export class ModelRouter {
         !!req.planId &&
         planMeetsMinimum(req.planId, "pro"));
 
-    // Pro+ priority routing: prefer a higher-tier model when no explicit pick.
+    // Pro+ priority routing: prefer a higher-tier model when no explicit pick,
+    // except for trivial greetings where fast Flash gives instant replies.
     if (
       priorityEnabled &&
-      (!explicit || explicit === "gemini" || explicit === "auto")
+      (!explicit || explicit === "gemini" || explicit === "auto") &&
+      !isSimpleGreeting(req.userMessage || "")
     ) {
       const priorityKey = openRouterActive
         ? process.env.VANI_PRIORITY_MODEL || OPENROUTER_REASONING_KEY
@@ -249,6 +264,16 @@ export class ModelRouter {
     const intent = this.detectIntent(req.userMessage || "");
 
     if (openRouterActive) {
+      if (isSimpleGreeting(req.userMessage || "")) {
+        const fastDefault = this.registry.resolveModelKey(OPENROUTER_DEFAULT_KEY);
+        if (fastDefault?.enabled) {
+          return {
+            model: fastDefault,
+            reason: "auto:greeting",
+            fallbacks: this.buildFallbacks(fastDefault, req),
+          };
+        }
+      }
       if (intent === "offline") {
         const ollama = this.registry
           .listModels({ configuredOnly: true })

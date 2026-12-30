@@ -41,6 +41,8 @@ export function ImageLightboxModal({
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const [busyAction, setBusyAction] = useState<'save' | 'share' | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -56,6 +58,8 @@ export function ImageLightboxModal({
     translateY.value = 0;
     savedX.value = 0;
     savedY.value = 0;
+    setLoadError(false);
+    setIsLoading(Boolean(image));
   }, [image, scale, savedScale, translateX, translateY, savedX, savedY]);
 
   const resolved = image
@@ -180,23 +184,46 @@ export function ImageLightboxModal({
 
         {/* Pinch / double-tap zoomable canvas */}
         <View style={styles.canvas}>
-          {resolved ? (
-            <GestureDetector gesture={composed}>
-              <Animated.View style={[styles.imageWrap, imageAnimatedStyle]}>
-                <Image
-                  source={
-                    resolved.needsAuth && token
-                      ? { uri: resolved.uri, headers: { Authorization: `Bearer ${token}` } }
-                      : { uri: resolved.uri }
-                  }
-                  contentFit="contain"
-                  style={styles.fullImage}
-                  transition={160}
-                />
-              </Animated.View>
-            </GestureDetector>
+          {resolved && !loadError ? (
+            <>
+              <GestureDetector gesture={composed}>
+                <Animated.View style={[styles.imageWrap, imageAnimatedStyle]}>
+                  <Image
+                    source={
+                      resolved.needsAuth && token
+                        ? { uri: resolved.uri, headers: { Authorization: `Bearer ${token}` } }
+                        : { uri: resolved.uri }
+                    }
+                    contentFit="contain"
+                    style={styles.fullImage}
+                    transition={160}
+                    onLoadStart={() => setIsLoading(true)}
+                    onLoad={() => setIsLoading(false)}
+                    onError={() => {
+                      setIsLoading(false);
+                      setLoadError(true);
+                    }}
+                  />
+                </Animated.View>
+              </GestureDetector>
+              {isLoading ? (
+                <View pointerEvents="none" style={styles.loadingOverlay}>
+                  <ActivityIndicator size="large" color="#FFFFFF" />
+                </View>
+              ) : null}
+            </>
           ) : (
-            <Text style={styles.missingText}>Image preview unavailable</Text>
+            <View style={styles.errorBox}>
+              <View style={styles.errorIconCircle}>
+                <Ionicons name="image-outline" size={32} color="rgba(255,255,255,0.72)" />
+              </View>
+              <Text style={styles.missingTitle}>Image unavailable</Text>
+              <Text style={styles.missingText}>
+                {loadError
+                  ? 'This image could not be loaded or is no longer available on the server.'
+                  : 'Image preview unavailable.'}
+              </Text>
+            </View>
           )}
         </View>
 
@@ -305,9 +332,37 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
+  errorIconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
+  missingTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+  },
   missingText: {
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.68)',
     fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 280,
   },
   bottomBar: {
     flexDirection: 'row',

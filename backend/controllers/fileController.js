@@ -1,3 +1,4 @@
+import fs from "fs/promises";
 import path from "path";
 import { toPublicErrorMessage } from "../utils/errors.js";
 import {
@@ -12,7 +13,9 @@ import { signFileAccessToken } from "../utils/jwt.js";
 import {
   deleteUploadedFile,
   parseUploadedFile,
+  persistFileBufferToMongo,
   processUploadedImage,
+  resolveOwnedFileOrMongo,
   resolveOwnedUploadedFile,
   writeUploadMetadata,
   UnsupportedFormatError,
@@ -42,6 +45,11 @@ function publicFileMeta(meta) {
 async function assertOwnedFile(req) {
   const ownerId = req.user.id;
   return resolveOwnedUploadedFile(req.params.id, ownerId);
+}
+
+async function assertOwnedFileOrMongo(req) {
+  const ownerId = req.user.id;
+  return resolveOwnedFileOrMongo(req.params.id, ownerId);
 }
 
 /**
@@ -91,15 +99,35 @@ export const uploadFiles = async (req, res) => {
       // Vision: convert HEIC / GIF (first frame) / BMP and compress large images
       // so Gemini always receives JPEG/PNG/WEBP. Non-images are untouched.
       let publicMeta = publicFileMeta(stored);
+      let finalMeta = stored;
+      let finalAbsPath = file.path;
       if (stored.kind === "image") {
         try {
           const { normalized, file: normalizedFile } = await normalizeUploadedImage(id);
           if (normalized && normalizedFile) {
             publicMeta = publicFileMeta(normalizedFile);
+            finalMeta = normalizedFile;
+            if (normalizedFile.absolutePath) {
+              finalAbsPath = normalizedFile.absolutePath;
+            }
           }
         } catch (normErr) {
           console.error("uploadFiles normalize:", id, normErr.message);
           // Keep original bytes — understand / chat may still recover.
+        }
+        try {
+          const imageBytes = await fs.readFile(finalAbsPath);
+          await persistFileBufferToMongo({
+            id: finalMeta.id,
+            ownerId,
+            filename: finalMeta.filename,
+            mimeType: finalMeta.mimeType,
+            kind: "image",
+            buffer: imageBytes,
+            isGenerated: false,
+          });
+        } catch (persistErr) {
+          console.warn("uploadFiles mongo backup:", id, persistErr.message);
         }
       }
 
@@ -143,7 +171,7 @@ export const deleteFile = async (req, res) => {
  */
 export const getFileMetadata = async (req, res) => {
   try {
-    const file = await assertOwnedFile(req);
+    const file = await assertOwnedFileOrMongo(req);
     res.json({
       file: publicFileMeta({
         id: file.id,
@@ -172,7 +200,7 @@ export const getFileMetadata = async (req, res) => {
  */
 export const getSignedFileUrl = async (req, res) => {
   try {
-    const file = await assertOwnedFile(req);
+    const file = await assertOwnedFileOrMongo(req);
     const token = await signFileAccessToken({
       fileId: file.id,
       userId: req.user.id,
@@ -296,7 +324,7 @@ export const understandFile = async (req, res) => {
  */
 export const getFileContent = async (req, res) => {
   try {
-    const file = await assertOwnedFile(req);
+    const file = await assertOwnedFileOrMongo(req);
     const disposition =
       req.query.download === "1" || req.query.download === "true"
         ? "attachment"
@@ -308,6 +336,10 @@ export const getFileContent = async (req, res) => {
     res.setHeader("Content-Disposition", `${disposition}; filename="${safeName}"`);
     res.setHeader("Cache-Control", "private, max-age=900");
     res.setHeader("X-Content-Type-Options", "nosniff");
+
+    if (file.source === "mongo" && file.buffer) {
+      return res.end(file.buffer);
+    }
 
     const { createReadStream } = await import("fs");
     const stream = createReadStream(file.absolutePath);

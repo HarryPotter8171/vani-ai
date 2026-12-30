@@ -100,6 +100,9 @@ export function resolveAttachmentImageUrl(
     return { uri: `${cleanBase}/files/${encodeURIComponent(fileId)}/content`, needsAuth: true };
   }
   if (att.imageUrl) {
+    if (/^data:/i.test(att.imageUrl)) {
+      return { uri: att.imageUrl, needsAuth: false };
+    }
     if (/^https?:\/\//i.test(att.imageUrl)) {
       return { uri: att.imageUrl, needsAuth: true };
     }

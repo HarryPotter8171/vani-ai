@@ -171,8 +171,13 @@ export default function SettingsScreen() {
   const [deletingChats, setDeletingChats] = useState(false);
   const [draftUrl, setDraftUrl] = useState(apiBaseUrl);
   const [signingOut, setSigningOut] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
 
-  const appVersion = Constants.expoConfig?.version || '1.1.1';
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.avatar]);
+
+  const appVersion = Constants.expoConfig?.version || '1.1.2';
   const buildVersion =
     String(Constants.expoConfig?.android?.versionCode ?? '').trim();
   const initials = getUserInitials(user?.name, user?.email);
@@ -461,11 +466,12 @@ export default function SettingsScreen() {
           ]}
         >
           <View style={styles.profileRow}>
-            {user?.avatar ? (
+            {user?.avatar && !avatarError ? (
               <Image
                 source={{ uri: user.avatar }}
                 style={styles.avatarImage}
                 contentFit="cover"
+                onError={() => setAvatarError(true)}
               />
             ) : (
               <View style={[styles.avatar, { backgroundColor: colors.accent }]}>

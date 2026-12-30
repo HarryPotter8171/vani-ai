@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { STARTER_PROMPTS } from '../lib/constants';
 import { hapticLight } from '../lib/haptics';
 import { getTimeAwareGreeting } from '../lib/uiHelpers';
@@ -32,14 +31,14 @@ export function WelcomeEmptyState({
         <View
           style={[
             styles.markRing,
-            { backgroundColor: colors.accentSoft, borderColor: colors.borderSubtle },
+            {
+              backgroundColor: colors.accent,
+              borderColor: 'rgba(255,255,255,0.2)',
+              shadowColor: colors.accent,
+            },
           ]}
         >
-          <Image
-            source={require('../../assets/splash-icon.png')}
-            style={styles.markImage}
-            contentFit="contain"
-          />
+          <Ionicons name="sparkles" size={32} color="#FFFFFF" />
         </View>
 
         <Text style={[styles.greeting, { color: colors.text }]}>{greeting}</Text>
@@ -114,10 +113,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.lg,
-  },
-  markImage: {
-    width: 44,
-    height: 44,
+    elevation: 6,
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
   },
   greeting: {
     ...typography.display,

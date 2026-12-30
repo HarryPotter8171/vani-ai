@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import request from "supertest";
 import { createAuthedUser } from "../helpers/auth.js";
 import Chat from "../../models/Chat.js";
+import StoredFile from "../../models/StoredFile.js";
 
 // Mock the LLM boundary so chat streaming tests are deterministic and make
 // no network calls. `prepareMessages` and `streamAgentReply` are the exact
@@ -314,20 +315,52 @@ describe("Media library & bulk delete", () => {
   it("lists unique image attachments for caller only via GET /api/chat/media", async () => {
     const alice = await createAuthedUser();
     const bob = await createAuthedUser();
+    const aliceImgId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const deadImgId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const bobImgId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    await StoredFile.create([
+      {
+        fileId: aliceImgId,
+        ownerId: String(alice.user._id),
+        filename: "sunset.png",
+        mimeType: "image/png",
+        kind: "image",
+        size: 1234,
+        data: Buffer.from("png-bytes"),
+        isGenerated: true,
+      },
+      {
+        fileId: bobImgId,
+        ownerId: String(bob.user._id),
+        filename: "bob.jpg",
+        mimeType: "image/jpeg",
+        kind: "image",
+        size: 500,
+        data: Buffer.from("jpg-bytes"),
+        isGenerated: false,
+      },
+    ]);
     await Chat.create({
       user: alice.user._id,
-      title: "Alice images",
+      title: "Images",
       messages: [
         {
           role: "assistant",
           content: "Here you go",
           attachments: [
             {
-              fileId: "img-1",
+              fileId: aliceImgId,
               name: "sunset.png",
               mimeType: "image/png",
               kind: "image",
               size: 1234,
+            },
+            {
+              fileId: deadImgId,
+              name: "missing.png",
+              mimeType: "image/png",
+              kind: "image",
+              size: 999,
             },
             {
               fileId: "doc-1",
@@ -347,7 +380,7 @@ describe("Media library & bulk delete", () => {
         {
           role: "user",
           content: "secret",
-          attachments: [{ fileId: "bob-img", name: "bob.jpg", mimeType: "image/jpeg", kind: "image" }],
+          attachments: [{ fileId: bobImgId, name: "bob.jpg", mimeType: "image/jpeg", kind: "image" }],
         },
       ],
     });
@@ -355,7 +388,8 @@ describe("Media library & bulk delete", () => {
     const res = await request(app).get("/api/chat/media").set("Authorization", alice.authHeader);
     expect(res.status).toBe(200);
     expect(res.body.total).toBe(1);
-    expect(res.body.items[0].fileId).toBe("img-1");
+    expect(res.body.items[0].fileId).toBe(aliceImgId);
+    expect(res.body.items[0].isGenerated).toBe(true);
   });
 
   it("deletes only caller's chats on DELETE /api/chat", async () => {
