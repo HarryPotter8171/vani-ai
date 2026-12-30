@@ -278,6 +278,107 @@ export async function setApiBaseUrlOverride(url: string | null): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.API_BASE_URL_OVERRIDE, url);
 }
 
+// --- Batched startup reads (single AsyncStorage bridge call) -----------------
+
+export interface InitialThemePrefs {
+  mode: ThemeMode | null;
+  accent: AccentId | null;
+  textSize: TextSize | null;
+  hapticsEnabled: boolean;
+}
+
+export async function getInitialThemePrefs(): Promise<InitialThemePrefs> {
+  try {
+    const entries = await AsyncStorage.multiGet([
+      STORAGE_KEYS.THEME_MODE,
+      STORAGE_KEYS.ACCENT_COLOR,
+      STORAGE_KEYS.TEXT_SIZE,
+      STORAGE_KEYS.HAPTICS_ENABLED,
+    ]);
+    const map = new Map<string, string | null>(entries);
+    const rawMode = map.get(STORAGE_KEYS.THEME_MODE);
+    const mode: ThemeMode | null =
+      rawMode === 'amoled' || rawMode === 'dark' || rawMode === 'light' || rawMode === 'system'
+        ? rawMode
+        : null;
+    const rawAccent = map.get(STORAGE_KEYS.ACCENT_COLOR);
+    const accent: AccentId | null =
+      rawAccent === 'violet' ||
+      rawAccent === 'blue' ||
+      rawAccent === 'emerald' ||
+      rawAccent === 'amber' ||
+      rawAccent === 'rose'
+        ? rawAccent
+        : null;
+    const rawSize = map.get(STORAGE_KEYS.TEXT_SIZE);
+    const textSize: TextSize | null =
+      rawSize === 'small' || rawSize === 'default' || rawSize === 'large' ? rawSize : null;
+    const rawHaptics = map.get(STORAGE_KEYS.HAPTICS_ENABLED);
+    return {
+      mode,
+      accent,
+      textSize,
+      hapticsEnabled: rawHaptics === 'false' ? false : true,
+    };
+  } catch {
+    return { mode: null, accent: null, textSize: null, hapticsEnabled: true };
+  }
+}
+
+export interface InitialChatPrefs {
+  autoScroll: boolean;
+  sendOnEnter: boolean;
+  autoRead: boolean;
+  ttsVoiceId: string | null;
+  ttsSpeed: SpeechSpeed;
+  selectedModel: string | null;
+  messageDensity: MessageDensity;
+  webSearchDefault: boolean;
+}
+
+export async function getInitialChatPrefs(): Promise<InitialChatPrefs> {
+  try {
+    const entries = await AsyncStorage.multiGet([
+      STORAGE_KEYS.AUTO_SCROLL_ENABLED,
+      STORAGE_KEYS.SEND_ON_ENTER,
+      STORAGE_KEYS.AUTO_READ_REPLIES,
+      STORAGE_KEYS.TTS_VOICE_ID,
+      STORAGE_KEYS.TTS_SPEED,
+      STORAGE_KEYS.SELECTED_MODEL,
+      STORAGE_KEYS.MESSAGE_DENSITY,
+      STORAGE_KEYS.WEB_SEARCH_DEFAULT,
+    ]);
+    const map = new Map<string, string | null>(entries);
+    const rawSpeed = Number(map.get(STORAGE_KEYS.TTS_SPEED));
+    const ttsSpeed: SpeechSpeed =
+      rawSpeed === 0.85 || rawSpeed === 1 || rawSpeed === 1.15 || rawSpeed === 1.25
+        ? rawSpeed
+        : 1;
+    return {
+      autoScroll: map.get(STORAGE_KEYS.AUTO_SCROLL_ENABLED) !== 'false',
+      sendOnEnter: map.get(STORAGE_KEYS.SEND_ON_ENTER) === 'true',
+      autoRead: map.get(STORAGE_KEYS.AUTO_READ_REPLIES) === 'true',
+      ttsVoiceId: map.get(STORAGE_KEYS.TTS_VOICE_ID) ?? null,
+      ttsSpeed,
+      selectedModel: map.get(STORAGE_KEYS.SELECTED_MODEL) ?? null,
+      messageDensity:
+        map.get(STORAGE_KEYS.MESSAGE_DENSITY) === 'compact' ? 'compact' : 'comfortable',
+      webSearchDefault: map.get(STORAGE_KEYS.WEB_SEARCH_DEFAULT) === 'true',
+    };
+  } catch {
+    return {
+      autoScroll: true,
+      sendOnEnter: false,
+      autoRead: false,
+      ttsVoiceId: null,
+      ttsSpeed: 1,
+      selectedModel: null,
+      messageDensity: 'comfortable',
+      webSearchDefault: false,
+    };
+  }
+}
+
 /** Clear cached chats/metadata without signing the user out. */
 export async function clearLocalMetadataCache(): Promise<void> {
   await Promise.all([

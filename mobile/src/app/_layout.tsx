@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,49 +12,61 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function AppNavigator() {
   const { isHydrating, token } = useAuth();
-  const { colors } = useTheme();
+  const { colors, isReady: isThemeReady } = useTheme();
   const segments = useSegments();
+  const [layoutReady, setLayoutReady] = useState(false);
+  const splashHiddenRef = useRef(false);
+
+  const appReady = !isHydrating && isThemeReady;
+
+  const handleRootLayout = useCallback(() => {
+    setLayoutReady(true);
+  }, []);
 
   useEffect(() => {
-    if (!isHydrating) {
+    if (!appReady || !layoutReady || splashHiddenRef.current) return;
+    // Wait a painted frame after Stack mounts so the user sees the real UI immediately on splash hide.
+    const raf = requestAnimationFrame(() => {
+      if (splashHiddenRef.current) return;
+      splashHiddenRef.current = true;
       void SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [isHydrating]);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [appReady, layoutReady]);
 
   useEffect(() => {
-    if (isHydrating) return;
+    if (!appReady) return;
     const onLogin = segments[0] === 'login';
     if (!token && !onLogin) {
       router.replace('/login');
     } else if (token && onLogin) {
       router.replace('/');
     }
-  }, [isHydrating, token, segments]);
-
-  if (isHydrating) {
-    return (
-      <View style={[styles.splash, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.accent} />
-      </View>
-    );
-  }
+  }, [appReady, token, segments]);
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.background },
-        animation: 'slide_from_right',
-      }}
+    <View
+      style={[styles.root, { backgroundColor: colors.background }]}
+      onLayout={handleRootLayout}
     >
-      <Stack.Screen name="login" options={{ animation: 'fade' }} />
-      <Stack.Screen name="index" options={{ animation: 'fade' }} />
-      <Stack.Screen name="research" />
-      <Stack.Screen name="library" />
-      <Stack.Screen name="memory" />
-      <Stack.Screen name="personalization" />
-      <Stack.Screen name="settings" />
-    </Stack>
+      {appReady ? (
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            animation: 'slide_from_right',
+          }}
+        >
+          <Stack.Screen name="login" options={{ animation: 'fade' }} />
+          <Stack.Screen name="index" options={{ animation: 'fade' }} />
+          <Stack.Screen name="research" />
+          <Stack.Screen name="library" />
+          <Stack.Screen name="memory" />
+          <Stack.Screen name="personalization" />
+          <Stack.Screen name="settings" />
+        </Stack>
+      ) : null}
+    </View>
   );
 }
 
@@ -75,10 +87,5 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  splash: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  root: { flex: 1, backgroundColor: '#0E0F14' },
 });

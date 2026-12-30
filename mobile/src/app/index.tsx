@@ -50,15 +50,8 @@ import {
   toChatMessageAttachments,
 } from '../lib/attachments';
 import {
-  getAutoReadReplies,
-  getAutoScrollEnabled,
   getCachedChatList,
-  getMessageDensity,
-  getSelectedModelKey,
-  getSendOnEnter,
-  getTtsSpeed,
-  getTtsVoiceId,
-  getWebSearchDefault,
+  getInitialChatPrefs,
   setCachedChatList,
   setSelectedModelKey,
   type MessageDensity,
@@ -219,13 +212,9 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!token) return;
     let active = true;
-    void Promise.all([getCachedChatList(), getSelectedModelKey()]).then(
-      ([cached, savedModel]) => {
-        if (!active) return;
-        if (cached.length > 0) setChats(cached);
-        if (savedModel) setSelectedModelKeyState(savedModel);
-      }
-    );
+    void getCachedChatList().then((cached) => {
+      if (active && cached.length > 0) setChats(cached);
+    });
     void refreshChats();
     void loadModels();
     return () => {
@@ -233,41 +222,21 @@ export default function ChatScreen() {
     };
   }, [token, refreshChats, loadModels]);
 
-  // Reload user chat/voice preferences whenever returning from Settings.
+  // Reload user chat/voice preferences in one batched IPC call on mount / Settings return.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void Promise.all([
-        getAutoScrollEnabled(),
-        getSendOnEnter(),
-        getAutoReadReplies(),
-        getTtsVoiceId(),
-        getTtsSpeed(),
-        getSelectedModelKey(),
-        getMessageDensity(),
-        getWebSearchDefault(),
-      ]).then(
-        ([
-          autoScroll,
-          sendOnEnter,
-          autoRead,
-          voiceId,
-          speed,
-          savedModel,
-          density,
-          webSearchDef,
-        ]) => {
-          if (!active) return;
-          setAutoScrollPref(autoScroll);
-          setSendOnEnterPref(sendOnEnter);
-          setAutoReadPref(autoRead);
-          setTtsVoiceIdPref(voiceId);
-          setTtsSpeedPref(speed);
-          if (savedModel) setSelectedModelKeyState(savedModel);
-          setMessageDensityPref(density);
-          setWebSearchDefaultPref(webSearchDef);
-        }
-      );
+      void getInitialChatPrefs().then((prefs) => {
+        if (!active) return;
+        setAutoScrollPref(prefs.autoScroll);
+        setSendOnEnterPref(prefs.sendOnEnter);
+        setAutoReadPref(prefs.autoRead);
+        setTtsVoiceIdPref(prefs.ttsVoiceId);
+        setTtsSpeedPref(prefs.ttsSpeed);
+        if (prefs.selectedModel) setSelectedModelKeyState(prefs.selectedModel);
+        setMessageDensityPref(prefs.messageDensity);
+        setWebSearchDefaultPref(prefs.webSearchDefault);
+      });
       return () => {
         active = false;
       };

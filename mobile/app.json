@@ -3,11 +3,11 @@
     "name": "VANI AI",
     "slug": "vani-ai",
     "scheme": "vaniai",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0D0E11",
+    "backgroundColor": "#0E0F14",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.vaniai.app"
@@ -15,9 +15,10 @@
     "android": {
       "package": "com.vaniai.app",
       "versionCode": 3,
+      "backgroundColor": "#0E0F14",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#0D0E11",
+        "backgroundColor": "#0E0F14",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -43,9 +44,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0D0E11",
+          "backgroundColor": "#0E0F14",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#0D0E11"
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0E0F14"
           }
         }
       ],

@@ -15,10 +15,7 @@ import {
 } from './colors';
 import { setHapticsEnabledState } from '../lib/haptics';
 import {
-  getAccentColor,
-  getHapticsEnabled,
-  getTextSize,
-  getThemeMode,
+  getInitialThemePrefs,
   setAccentColor as persistAccentColor,
   setHapticsEnabled as persistHapticsEnabled,
   setTextSize as persistTextSize,
@@ -26,6 +23,7 @@ import {
 } from '../lib/storage';
 
 interface ThemeContextValue {
+  isReady: boolean;
   mode: ThemeMode;
   resolved: 'dark' | 'light';
   accent: AccentId;
@@ -43,6 +41,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
+  const [isReady, setIsReady] = useState(false);
   const [mode, setModeState] = useState<ThemeMode>('dark');
   const [accent, setAccentState] = useState<AccentId>('violet');
   const [textSize, setTextSizeState] = useState<TextSize>('default');
@@ -50,19 +49,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      getThemeMode(),
-      getAccentColor(),
-      getTextSize(),
-      getHapticsEnabled(),
-    ]).then(([savedMode, savedAccent, savedSize, savedHaptics]) => {
-      if (!active) return;
-      if (savedMode) setModeState(savedMode);
-      if (savedAccent) setAccentState(savedAccent);
-      if (savedSize) setTextSizeState(savedSize);
-      setHapticsState(savedHaptics);
-      setHapticsEnabledState(savedHaptics);
-    });
+    void getInitialThemePrefs()
+      .then((prefs) => {
+        if (!active) return;
+        if (prefs.mode) setModeState(prefs.mode);
+        if (prefs.accent) setAccentState(prefs.accent);
+        if (prefs.textSize) setTextSizeState(prefs.textSize);
+        setHapticsState(prefs.hapticsEnabled);
+        setHapticsEnabledState(prefs.hapticsEnabled);
+      })
+      .finally(() => {
+        if (active) setIsReady(true);
+      });
     return () => {
       active = false;
     };
@@ -90,8 +88,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const fontScale = TEXT_SIZE_SCALES[textSize];
 
   useEffect(() => {
+    if (!isReady) return;
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
-  }, [colors.background]);
+  }, [isReady, colors.background]);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
@@ -116,6 +115,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      isReady,
       mode,
       resolved,
       accent,
@@ -129,6 +129,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setHapticsEnabled,
     }),
     [
+      isReady,
       mode,
       resolved,
       accent,

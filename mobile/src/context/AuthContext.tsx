@@ -44,25 +44,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
 
     async function hydrate() {
-      const [overrideUrl, storedToken, cachedUser] = await Promise.all([
-        __DEV__ ? getApiBaseUrlOverride() : Promise.resolve(null),
-        getAuthToken(),
-        getCachedUser(),
-      ]);
+      let resolvedUrl = DEFAULT_API_BASE_URL;
+      let storedToken: string | null = null;
+      let cachedUser: AuthUser | null = null;
 
-      const resolvedUrl = overrideUrl ? normalizeApiBaseUrl(overrideUrl) : DEFAULT_API_BASE_URL;
-      if (active) setApiBaseUrlState(resolvedUrl);
-
-      if (!storedToken) {
-        if (active) setIsHydrating(false);
-        return;
+      try {
+        const [overrideUrl, tok, usr] = await Promise.all([
+          __DEV__ ? getApiBaseUrlOverride() : Promise.resolve(null),
+          getAuthToken(),
+          getCachedUser(),
+        ]);
+        resolvedUrl = overrideUrl ? normalizeApiBaseUrl(overrideUrl) : DEFAULT_API_BASE_URL;
+        storedToken = tok;
+        cachedUser = usr;
+      } catch {
+        /* proceed cleanly with defaults */
       }
 
       if (active) {
-        setToken(storedToken);
-        if (cachedUser) setUser(cachedUser);
+        setApiBaseUrlState(resolvedUrl);
+        if (storedToken) {
+          setToken(storedToken);
+          if (cachedUser) setUser(cachedUser);
+        }
+        // Unblock startup immediately from local cache — never stall splash on Render wake-up.
+        setIsHydrating(false);
       }
 
+      // Non-blocking warm-up ping so Render starts waking up while the user views the screen.
+      const healthRoot = resolvedUrl.replace(/\/api\/?$/, '');
+      void fetch(`${healthRoot}/health`).catch(() => {});
+
+      if (!storedToken) return;
+
+      // Refresh user profile in the background once the UI is already interactive.
       try {
         const res = await fetchMe(resolvedUrl, storedToken);
         if (active) {
@@ -83,8 +98,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(null);
           }
         }
-      } finally {
-        if (active) setIsHydrating(false);
       }
     }
 
