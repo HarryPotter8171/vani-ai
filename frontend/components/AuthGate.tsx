@@ -32,7 +32,7 @@ type GateAuthStatus =
 function AuthLoading({ label }: { label: string }) {
   return (
     <div
-      className="relative flex min-h-screen flex-col items-center justify-center gap-5 bg-background"
+      className="relative flex min-h-dvh flex-col items-center justify-center gap-5 bg-background"
       role="status"
       aria-live="polite"
       aria-busy="true"
@@ -449,7 +449,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     : 'Sign in to continue to your workspace.';
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-center">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-6 text-center">
       <div className="app-background" aria-hidden>
         <div className="app-background-blobs">
           <span />
@@ -463,7 +463,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <h1 className="type-heading text-foreground">
             VANI
           </h1>
-          <p className="mt-1 text-sm font-medium tracking-[-0.01em] text-text-tertiary">
+          <p className="mt-1 text-sm font-medium tracking-[-0.01em] text-text-secondary">
             AI Operating System
           </p>
         </div>

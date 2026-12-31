@@ -77,7 +77,7 @@ export default class AuthErrorBoundary extends Component<
         : PROD_SIGN_IN_ERROR;
 
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-center">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-6 text-center">
         <div className="app-background" aria-hidden>
           <div className="app-background-blobs">
             <span />
@@ -89,7 +89,7 @@ export default class AuthErrorBoundary extends Component<
           <VaniLogo size="xl" glow />
           <div>
             <h1 className="type-heading text-foreground">VANI</h1>
-            <p className="mt-1 text-sm font-medium tracking-[-0.01em] text-text-tertiary">
+            <p className="mt-1 text-sm font-medium tracking-[-0.01em] text-text-secondary">
               AI Operating System
             </p>
           </div>
