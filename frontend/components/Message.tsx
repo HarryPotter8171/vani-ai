@@ -9,7 +9,7 @@ import React, {
   useDeferredValue,
   useRef,
 } from 'react';
-import { FileText, FileSpreadsheet, FileArchive, Brain, Pencil, Check, X } from 'lucide-react';
+import { FileText, FileSpreadsheet, FileArchive, ImageOff, Brain, Pencil, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ArtifactCard from '@/components/artifacts/ArtifactCard';
 import AttachmentLightbox from '@/components/chat/AttachmentLightbox';
@@ -102,6 +102,24 @@ function ImageThumb({
   alt: string;
   onOpen: () => void;
 }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div
+        className={cn(
+          'inline-flex max-w-full items-center gap-2 rounded-[14px] px-3 py-2',
+          'border border-border bg-surface-secondary text-xs text-text-secondary'
+        )}
+        role="img"
+        aria-label={`${alt} (unavailable)`}
+      >
+        <ImageOff size={15} strokeWidth={1.75} className="shrink-0 text-text-tertiary" />
+        <span className="truncate">Image unavailable</span>
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -122,6 +140,7 @@ function ImageThumb({
         alt={alt}
         loading="lazy"
         decoding="async"
+        onError={() => setFailed(true)}
         className={cn(
           'img-fade-in block h-auto w-auto max-w-full object-contain',
           'max-h-[min(420px,55vh)] max-w-[min(100%,480px)]',

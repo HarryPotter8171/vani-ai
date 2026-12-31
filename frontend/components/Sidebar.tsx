@@ -818,7 +818,7 @@ function Sidebar({
                   }}
                   className={navRowClass}
                 >
-                  <Icon size={16} strokeWidth={1.75} />
+                  <Icon size={16} strokeWidth={1.75} className="shrink-0" />
                   {!rail ? label : null}
                 </button>
               ))}
@@ -855,7 +855,7 @@ function Sidebar({
                   onClick={() => handleWorkspaceAction(action)}
                   className={navRowClass}
                 >
-                  <Icon size={16} strokeWidth={1.75} />
+                  <Icon size={16} strokeWidth={1.75} className="shrink-0" />
                   {label}
                 </button>
               ))}

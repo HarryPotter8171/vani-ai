@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const SIDEBAR_WIDTH_DEFAULT = 280;
-export const SIDEBAR_WIDTH_MIN = 70;
+export const SIDEBAR_WIDTH_MIN = 240;
 export const SIDEBAR_WIDTH_MAX = 360;
 export const SIDEBAR_WIDTH_COLLAPSED = 70;
 export const SIDEBAR_WIDTH_STORAGE_KEY = 'vani-sidebar-width';
@@ -20,6 +20,11 @@ function readStoredWidth(): number {
     if (!raw) return SIDEBAR_WIDTH_DEFAULT;
     const parsed = Number.parseInt(raw, 10);
     if (!Number.isFinite(parsed)) return SIDEBAR_WIDTH_DEFAULT;
+    // Heal stale pre-fix narrow expanded widths (e.g. 70–239px) back to default.
+    if (parsed < SIDEBAR_WIDTH_MIN) {
+      persistWidth(SIDEBAR_WIDTH_DEFAULT);
+      return SIDEBAR_WIDTH_DEFAULT;
+    }
     return clampWidth(parsed);
   } catch {
     return SIDEBAR_WIDTH_DEFAULT;
