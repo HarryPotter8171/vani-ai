@@ -194,7 +194,8 @@ describe("language instruction generation", () => {
     const prompt = buildSystemInstruction("Alex", { userMessage: "iske bare m sab batao" });
     expect(prompt).toContain("Roman Hindi/Hinglish");
     expect(prompt).toContain("batao");
-    expect(prompt).toContain("bataunga");
+    expect(prompt).toContain("bataungi");
+    expect(prompt).toContain("consistent feminine first-person grammar");
     expect(prompt).toContain("same script style");
   });
 

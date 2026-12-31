@@ -218,6 +218,28 @@ export async function extractOcrText(buffer, options = {}) {
   const maxChars = Number(options.maxChars) || OCR_MAX_CHARS;
 
   try {
+    // Vercel serverless bundles drop tesseract.js-core/*.wasm binaries, and
+    // calling createWorker() triggers an uncatchable WASM abort that hangs the
+    // request until the 60s timeout. Multimodal vision models read pixels directly.
+    if (process.env.VERCEL === "1") {
+      return { ocrText: "", confidence: null, language: lang, skipped: true };
+    }
+    try {
+      const corePkg = path.dirname(
+        require.resolve("tesseract.js-core/package.json")
+      );
+      const wasmFiles = [
+        "tesseract-core-relaxedsimd.wasm",
+        "tesseract-core-simd.wasm",
+        "tesseract-core.wasm",
+      ];
+      if (!wasmFiles.some((f) => fs.existsSync(path.join(corePkg, f)))) {
+        return { ocrText: "", confidence: null, language: lang, skipped: true };
+      }
+    } catch {
+      return { ocrText: "", confidence: null, language: lang, skipped: true };
+    }
+
     const prepared = await preprocessForOcr(buffer);
 
     const page = await withPoolWorker(lang, async (worker) => {

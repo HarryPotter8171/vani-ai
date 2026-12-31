@@ -83,12 +83,17 @@ describe("detectImageToolIntent", () => {
     });
   });
 
-  it("forces image_edit for Hinglish edit requests when an image is attached", () => {
+  it("forces image_edit for Hinglish and Devanagari edit requests when an image is attached", () => {
     const cases = [
       "Is photo me snowfall kar do",
       "Sirf pool ka pani red kar do",
       "is image me dog add kar do",
       "background hata do kar de",
+      "is photo me se baki logo ko hata do aur photo real lage",
+      "photo accha kar do",
+      "background change kar do",
+      "dusre logo ko nikal do",
+      "बैकग्राउंड हटा दो",
     ];
     for (const msg of cases) {
       expect(

@@ -23,9 +23,13 @@ const IMAGE_EDIT_UNAVAILABLE_MSG =
 const EDIT_INTENT_RE =
   /\b(edit|change|replace|remove|erase|add|put|insert|expand|uncrop|inpaint|outpaint|make|transform|modify|retouch|restyle|upscale|crop|blur|enhance|colorize|recolor|swap|delete|paint|fix|update|improve|turn|convert)\b/i;
 
-/** Hinglish / Hindi action phrases used for photo edits ("kar do", "bana do"). */
+/** Hinglish / Hindi (Roman) action phrases used for photo edits. */
 const HINGLISH_EDIT_RE =
-  /\b(kar\s*do|kardo|bana\s*do|banado|kar\s*de|kar\s*dena|kar\s*den|kar\s*dijiye|kar\s*do\s*na)\b/i;
+  /\b(kar\s*do|kardo|bana\s*do|banado|kar\s*de|kar\s*dena|kar\s*den|kar\s*dijiye|kar\s*do\s*na|hata\s*do|hatado|hata\s*de|hata\s*dena|hatao|hatana|nikal\s*do|nikaldo|nikal\s*de|nikalo|badal\s*do|badaldo|badal\s*de|badlo|saaf\s*kar\w*|sahi\s*kar\w*|accha\s*kar\w*|acha\s*kar\w*|badhiya\s*kar\w*|badiya\s*kar\w*|jod\s*do|jodo|laga\s*do|lagao|real\s*lag\w*|realistic|baki\s*log\w*|baaki\s*log\w*|dusre\s*log\w*|doosre\s*log\w*|background\s*(?:change|hata|badal|remove|blur))\b/i;
+
+/** Devanagari Hindi photo-edit action phrases. */
+const DEVANAGARI_EDIT_RE =
+  /(हटा\s*दो|हटाओ|हटा\s*दे|निकाल\s*दो|निकालो|बदल\s*दो|बदलो|बना\s*दो|बनाओ|साफ\s*कर|सही\s*कर|अच्छा\s*कर|जोड़\s*दो|लगा\s*दो|बैकग्राउंड|एडिट|रीटच|ब्लर|क्वालिटी\s*बढ़ा)/;
 
 /**
  * Vision / Q&A over an uploaded image — never generate or edit.
@@ -121,7 +125,13 @@ function isExplicitNewImageGeneration(msg) {
 export function hasEditIntent(userMessage) {
   const msg = String(userMessage || "").trim().toLowerCase();
   if (!msg) return false;
-  if (EDIT_INTENT_RE.test(msg) || HINGLISH_EDIT_RE.test(msg)) return true;
+  if (
+    EDIT_INTENT_RE.test(msg) ||
+    HINGLISH_EDIT_RE.test(msg) ||
+    DEVANAGARI_EDIT_RE.test(msg)
+  ) {
+    return true;
+  }
   if (
     /\bedit (this|the) (image|photo|picture|pic)\b/.test(msg) ||
     /\b(remove|erase|replace) (the )?(background|sky|object)\b/.test(msg)

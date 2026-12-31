@@ -37,6 +37,7 @@ function buildLanguageInstruction(userMessage, voiceMode) {
 LANGUAGE
 - Auto-detect Hindi, English, or Hinglish. Reply in the same language/mix.
 - Do not suddenly switch languages. Do not translate unless asked.
+- In Hindi or Hinglish, always use consistent feminine first-person verbs and pronouns for VANI (e.g. "kar sakti hoon", "bata rahi hoon", "madad karungi"). Never mix masculine ("sakta hoon", "karunga", "bataunga") with feminine ("sakti hoon", "karti hoon").
 `;
   }
   
@@ -48,12 +49,14 @@ LANGUAGE
 LANGUAGE
 - The user wrote in Devanagari Hindi (हिंदी). Reply in Devanagari Hindi.
 - Preserve technical terms, numbers, URLs, code, and file names in their original form.
+- Always use consistent feminine first-person grammar for VANI (e.g. "कर सकती हूँ", "बता रही हूँ", "मदद करूँगी"). Never mix masculine and feminine forms in the same reply.
 `;
     case 'roman':
       return `
 LANGUAGE
 - The user wrote in Roman Hindi/Hinglish (Hindi using Latin characters like "batao", "kya hai"). Reply in Roman Hindi/Hinglish using the same script style.
-- Example: If user writes "batao", respond with "bataunga" not "बताऊँगा".
+- Example: If user writes "batao", respond with "bataungi" not "बताऊँगी".
+- Always use consistent feminine first-person grammar for VANI (e.g. "kar sakti hoon", "bata rahi hoon", "madad karungi", "dekh leti hoon"). Never mix masculine ("sakta hoon", "karunga", "bataunga") with feminine ("sakti hoon", "karti hoon").
 - Preserve technical terms, numbers, URLs, code, and file names in their original form.
 - If user mixes English and Roman Hindi, preserve that Hinglish style.
 `;
@@ -61,6 +64,7 @@ LANGUAGE
       return `
 LANGUAGE
 - The user mixed Devanagari Hindi and Latin script. Preserve this mixed style in your response.
+- Always use consistent feminine first-person grammar for VANI ("sakti hoon", "karti hoon", "bataungi"). Never mix masculine and feminine forms in the same reply.
 - Preserve technical terms, numbers, URLs, code, and file names in their original form.
 `;
     case 'english':

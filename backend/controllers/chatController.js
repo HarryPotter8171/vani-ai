@@ -533,6 +533,45 @@ export const deleteAllChats = async (req, res) => {
   }
 };
 
+/**
+ * Remove empty assistant turns and broken image chips (missing bytes and
+ * extracted text) before sending conversation history to prepareMessages / LLMs.
+ */
+export function sanitizeHistoryMessages(messages = []) {
+  if (!Array.isArray(messages)) return [];
+  const cleaned = [];
+  for (const msg of messages) {
+    if (!msg || typeof msg !== "object") continue;
+    let attachments = Array.isArray(msg.attachments) ? msg.attachments : undefined;
+    if (attachments) {
+      attachments = attachments.filter((att) => {
+        if (!att || typeof att !== "object") return false;
+        const mime = String(att.mimeType || "").toLowerCase();
+        const kind = String(att.kind || "").toLowerCase();
+        const isImage =
+          kind === "image" ||
+          mime.startsWith("image/") ||
+          /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(att.name || "");
+        if (isImage) {
+          return Boolean(att.dataBase64 || att.extractedText);
+        }
+        return true;
+      });
+    }
+
+    const text = typeof msg.content === "string" ? msg.content.trim() : "";
+    const hasAtts = Array.isArray(attachments) && attachments.length > 0;
+    if (msg.role === "assistant" && !text && !hasAtts) {
+      continue;
+    }
+
+    cleaned.push(
+      attachments !== undefined ? { ...msg, attachments } : msg
+    );
+  }
+  return cleaned;
+}
+
 export const createOrUpdateChat = async (req, res) => {
   const {
     messages,
@@ -665,7 +704,7 @@ export const createOrUpdateChat = async (req, res) => {
     }
     const existingChat = existingChatResult;
 
-    formattedMessages = hydrated;
+    formattedMessages = sanitizeHistoryMessages(hydrated);
 
     if (projectBundle?.error) {
       send({ error: projectBundle.error });
@@ -742,6 +781,7 @@ export const createOrUpdateChat = async (req, res) => {
     const generatedAttachments = [];
     let turnUsage = null;
     let turnMeta = null;
+    let streamError = null;
 
     // Model selection: request → chat sticky → project default → Gemini.
     const projectModel = project?.settings?.model || null;
@@ -797,6 +837,15 @@ export const createOrUpdateChat = async (req, res) => {
       if (event.type === "usage" && event.usage) {
         turnUsage = event.usage;
         send({ usage: event.usage });
+        continue;
+      }
+
+      if (event.type === "error") {
+        streamError = toPublicErrorMessage(
+          event.error,
+          "We couldn't generate a response. Please try again."
+        );
+        send({ error: streamError });
         continue;
       }
 
@@ -945,6 +994,21 @@ export const createOrUpdateChat = async (req, res) => {
         { "profile.preferredName": tagFilter.name },
         { returnDocument: "after" }
       );
+    }
+
+    const hasReplyContent =
+      Boolean(String(aiReply || "").trim()) ||
+      generatedAttachments.length > 0 ||
+      Boolean(isContinue && priorPartialContent);
+
+    // Never leave the client with a silent blank assistant bubble when the
+    // upstream stream errored or emitted zero tokens.
+    if (!clientClosed && !hasReplyContent) {
+      if (!streamError) {
+        streamError = "We couldn't generate a response. Please try again.";
+        send({ error: streamError });
+      }
+      return;
     }
 
     // Temporary (incognito) chats never persist to MongoDB or update memory.

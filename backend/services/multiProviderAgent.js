@@ -262,10 +262,7 @@ export async function* runMultiProviderAgent({
         const safeMsg = /rate-limited|credits/i.test(String(event.error || ""))
           ? event.error
           : "We couldn't generate a response. Please try again.";
-        yield {
-          type: "delta",
-          text: `\n\n_${safeMsg}_`,
-        };
+        yield { type: "error", error: safeMsg };
         if (lastUsage) yield { type: "usage", usage: lastUsage };
         return;
       }
@@ -421,6 +418,14 @@ export async function* runMultiProviderAgent({
     if (signal?.aborted) return;
     if (event.type === "delta" && event.text) {
       yield { type: "delta", text: event.text };
+    } else if (event.type === "error") {
+      console.error("[multiProviderAgent] final round error:", event.error);
+      const safeMsg = /rate-limited|credits/i.test(String(event.error || ""))
+        ? event.error
+        : "We couldn't generate a response. Please try again.";
+      yield { type: "error", error: safeMsg };
+      if (lastUsage) yield { type: "usage", usage: lastUsage };
+      return;
     } else if (event.type === "usage_final") {
       lastUsage = event.usage;
     }

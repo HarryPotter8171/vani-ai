@@ -1,13 +1,24 @@
 import Memory from "../../models/Memory.js";
+import {
+  hasGeminiApiKey,
+  hasVertexConfig,
+  resolveGeminiAuthMode,
+} from "../../config/gcpCredentials.js";
 import { cosineSimilarity, embedQuery } from "../embeddingService.js";
 import { cacheGet, cacheSet } from "./cache.js";
 import { MEMORY_CONFIG } from "./config.js";
 import { decryptContent } from "./encryption.js";
 import { isMemoryEnabled, formatMemoriesForPrompt, toPublic } from "./memoryService.js";
 
+function hasEmbeddingCredentials() {
+  if (hasGeminiApiKey()) return true;
+  return resolveGeminiAuthMode() === "vertex" && hasVertexConfig();
+}
+
 /**
  * Semantic (+ importance-weighted) retrieval of memories relevant to a query.
- * Falls back to recent high-importance memories when embeddings fail.
+ * Falls back to keyword matching / recent high-importance memories when
+ * embeddings are not configured or fail.
  */
 export async function retrieveRelevantMemories(
   userId,
@@ -63,7 +74,7 @@ export async function retrieveRelevantMemories(
       scopeFilter.$or = [{ expiresAt: null }, { expiresAt: { $gt: now } }];
     }
 
-    if (q.length < 3) return [];
+    if (q.length < 3 || !hasEmbeddingCredentials()) return [];
 
     try {
       const queryVec = await embedQuery(q);
