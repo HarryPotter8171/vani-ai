@@ -81,8 +81,8 @@ export interface ChatInputProps {
   onFilesDropped?: (files: FileList) => void;
 }
 
-const MAX_TEXTAREA_HEIGHT = 120;
-const MIN_TEXTAREA_HEIGHT = 22;
+const MAX_TEXTAREA_HEIGHT = 148;
+const MIN_TEXTAREA_HEIGHT = 44;
 
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput(
   {
@@ -360,7 +360,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
             onDrop={handleDrop}
             className={cn(
               'vani-composer relative flex w-full flex-col',
-              'rounded-full max-md:rounded-[28px]',
+              'rounded-[24px] max-md:rounded-[28px]',
               'bg-surface-input',
               'backdrop-blur-[var(--blur-glass)] backdrop-saturate-[1.8]',
               'border border-border/80 dark:border-white/[0.09]',
@@ -481,28 +481,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
               )}
             </AnimatePresence>
 
-            {/* Desktop: single lightweight row · Mobile: Gemini-style 2-row floating composer */}
-            <div
-              className={cn(
-                'max-md:grid max-md:w-full max-md:min-w-0 max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:gap-x-1 max-md:gap-y-0.5 max-md:px-2.5 max-md:pb-2 max-md:pt-1.5',
-                'md:flex md:w-full md:min-w-0 md:items-center md:gap-1 md:px-2.5',
-                hasExtra ? 'md:min-h-[56px] md:py-2' : 'md:h-[56px]'
-              )}
-            >
-              <div className="max-md:col-start-1 max-md:row-start-2 md:shrink-0">
-                <ComposerPlusMenu
-                  disabled={isLoading}
-                  webSearchEnabled={webSearchEnabled}
-                  deepResearchEnabled={deepResearchEnabled}
-                  onUpload={() => fileInputRef.current?.click()}
-                  onCamera={() => cameraInputRef.current?.click()}
-                  onImage={() => imageInputRef.current?.click()}
-                  onCanvas={onOpenCanvas}
-                  onToggleWebSearch={onToggleWebSearch ? enableWebSearch : undefined}
-                  onToggleDeepResearch={onToggleDeepResearch ? enableDeepResearch : undefined}
-                />
-              </div>
-
+            {/* Flagship 2-row Claude/ChatGPT composer across Desktop & Mobile */}
+            <div className="flex w-full min-w-0 flex-col px-2.5 pb-2 pt-2 max-md:px-2.5 max-md:pb-2 max-md:pt-1.5">
               <textarea
                 ref={textareaRef}
                 value={input}
@@ -514,11 +494,10 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 rows={1}
                 aria-label="Message input"
                 className={cn(
-                  'min-w-0 flex-1 resize-none bg-transparent',
-                  'max-md:col-span-3 max-md:row-start-1 max-md:w-full max-md:px-2 max-md:pb-1 max-md:pt-1.5 max-md:text-[16px]',
-                  'md:py-2.5 text-chat leading-[1.5] tracking-[-0.014em]',
-                  'text-foreground',
-                  'placeholder:text-muted-foreground/38',
+                  'w-full min-w-0 resize-none bg-transparent',
+                  'min-h-[44px] px-2.5 pb-1.5 pt-2 max-md:px-2 max-md:pb-1 max-md:pt-1.5',
+                  'text-chat max-md:text-[16px] leading-[1.5] tracking-[-0.014em]',
+                  'text-foreground placeholder:text-muted-foreground/45',
                   /* Focus ring lives on the form shell (focus-within + --focus-ring) */
                   'outline-none border-none',
                   'disabled:cursor-not-allowed disabled:opacity-50',
@@ -527,41 +506,64 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 style={{ height: MIN_TEXTAREA_HEIGHT, maxHeight: MAX_TEXTAREA_HEIGHT }}
               />
 
-              <div className="max-md:contents md:flex md:shrink-0 md:items-center md:gap-0.5 md:pr-0.5">
-                {agents && onSelectAgent && (
-                  <div className="hidden md:block">
-                    <AgentSelector
-                      agents={agents}
-                      selectedAgent={deepResearchEnabled ? null : selectedAgent}
-                      onSelect={(id) => {
-                        if (id) enableDeepResearch(false);
-                        onSelectAgent(id);
-                      }}
-                      disabled={isLoading || deepResearchEnabled}
-                    />
-                  </div>
-                )}
-                {onSelectMode && (
-                  <div className="hidden sm:block">
-                    <ModeSelector
-                      value={selectedMode}
-                      onChange={onSelectMode}
-                      disabled={isLoading}
-                    />
-                  </div>
-                )}
-                {onSelectModel && (
-                  <div className="max-md:col-start-2 max-md:row-start-2 max-md:min-w-0 max-md:max-w-full max-md:justify-self-start">
-                    <ModelSelector
-                      value={selectedModel}
-                      onChange={onSelectModel}
-                      disabled={isLoading}
-                      projectDefault={projectDefaultModel}
-                    />
-                  </div>
-                )}
+              <div className="flex w-full min-w-0 items-center justify-between gap-2 pt-0.5">
+                <div className="flex min-w-0 items-center gap-1">
+                  <ComposerPlusMenu
+                    disabled={isLoading}
+                    webSearchEnabled={webSearchEnabled}
+                    deepResearchEnabled={deepResearchEnabled}
+                    onUpload={() => fileInputRef.current?.click()}
+                    onCamera={() => cameraInputRef.current?.click()}
+                    onImage={() => imageInputRef.current?.click()}
+                    onCanvas={onOpenCanvas}
+                    onToggleWebSearch={onToggleWebSearch ? enableWebSearch : undefined}
+                    onToggleDeepResearch={onToggleDeepResearch ? enableDeepResearch : undefined}
+                  />
+                  {agents && onSelectAgent && (
+                    <div className="hidden md:block">
+                      <AgentSelector
+                        agents={agents}
+                        selectedAgent={deepResearchEnabled ? null : selectedAgent}
+                        onSelect={(id) => {
+                          if (id) enableDeepResearch(false);
+                          onSelectAgent(id);
+                        }}
+                        disabled={isLoading || deepResearchEnabled}
+                      />
+                    </div>
+                  )}
+                  {onSelectMode && (
+                    <div className="hidden sm:block">
+                      <ModeSelector
+                        value={selectedMode}
+                        onChange={onSelectMode}
+                        disabled={isLoading}
+                      />
+                    </div>
+                  )}
+                  {onSelectModel && (
+                    <div className="min-w-0 md:hidden">
+                      <ModelSelector
+                        value={selectedModel}
+                        onChange={onSelectModel}
+                        disabled={isLoading}
+                        projectDefault={projectDefaultModel}
+                      />
+                    </div>
+                  )}
+                </div>
 
-                <div className="flex shrink-0 items-center gap-0.5 max-md:col-start-3 max-md:row-start-2">
+                <div className="flex shrink-0 items-center gap-1">
+                  {onSelectModel && (
+                    <div className="hidden md:block">
+                      <ModelSelector
+                        value={selectedModel}
+                        onChange={onSelectModel}
+                        disabled={isLoading}
+                        projectDefault={projectDefaultModel}
+                      />
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={onOpenVoiceMode}

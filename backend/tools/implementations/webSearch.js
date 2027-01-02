@@ -1,8 +1,15 @@
+import {
+  hasGeminiApiKey,
+  hasVertexConfig,
+  resolveGeminiAuthMode,
+} from "../../config/gcpCredentials.js";
 import { CHAT_MODEL, getGeminiClient } from "../../services/geminiClient.js";
 
 /**
- * Web search via Vertex Google Search grounding (no extra API key).
- * Optional override: TAVILY_API_KEY for Tavily Search.
+ * Web search priority:
+ * 1. TAVILY_API_KEY (if configured and succeeds; auth/HTTP errors fall through)
+ * 2. OPENROUTER_API_KEY via perplexity/sonar (works with zero extra search keys)
+ * 3. Vertex / Gemini Google Search grounding (only when Gemini credentials exist)
  */
 async function searchWithTavily(query) {
   const key = process.env.TAVILY_API_KEY;
@@ -34,7 +41,76 @@ async function searchWithTavily(query) {
   };
 }
 
+async function searchWithOpenRouterSonar(query) {
+  const key = String(process.env.OPENROUTER_API_KEY || "").trim();
+  if (!key) return null;
+
+  const baseUrl = String(
+    process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1"
+  ).replace(/\/+$/, "");
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`,
+      "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://vani-ai-ten.vercel.app",
+      "X-Title": "VANI AI",
+    },
+    body: JSON.stringify({
+      model: process.env.OPENROUTER_SEARCH_MODEL || "perplexity/sonar",
+      messages: [
+        {
+          role: "system",
+          content:
+            "Search the live web and provide a concise, factual, up-to-date briefing with dates and key developments.",
+        },
+        { role: "user", content: query },
+      ],
+      temperature: 0.2,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`OpenRouter search failed (${res.status})`);
+  }
+  const data = await res.json();
+  const findings = data?.choices?.[0]?.message?.content || "";
+  const rawCitations = Array.isArray(data?.citations)
+    ? data.citations
+    : Array.isArray(data?.choices?.[0]?.message?.annotations)
+      ? data.choices[0].message.annotations
+          .map((a) => a?.url_citation?.url || a?.url)
+          .filter(Boolean)
+      : [];
+
+  const sources = rawCitations
+    .slice(0, 8)
+    .map((item) =>
+      typeof item === "string" ? { title: item, url: item } : item
+    )
+    .filter((s) => s?.url);
+
+  if (!findings.trim()) {
+    throw new Error("OpenRouter search returned empty findings");
+  }
+
+  return {
+    provider: "openrouter_sonar",
+    findings,
+    sources,
+  };
+}
+
+function hasGeminiSearchCreds() {
+  if (hasGeminiApiKey()) return true;
+  return resolveGeminiAuthMode() === "vertex" && hasVertexConfig();
+}
+
 async function searchWithGeminiGrounding(query) {
+  if (!hasGeminiSearchCreds()) return null;
+
   const response = await getGeminiClient().models.generateContent({
     model: CHAT_MODEL,
     contents: [
@@ -87,14 +163,35 @@ export const webSearchTool = {
     if (!query) return { ok: false, error: "Query is required" };
     if (query.length > 500) return { ok: false, error: "Query too long" };
 
+    const errors = [];
+
     try {
       const tavily = await searchWithTavily(query);
       if (tavily) return { ok: true, query, ...tavily };
-
-      const grounded = await searchWithGeminiGrounding(query);
-      return { ok: true, query, ...grounded };
     } catch (err) {
-      return { ok: false, error: err.message || "Web search failed", query };
+      errors.push(err?.message || "Tavily search failed");
     }
+
+    try {
+      const sonar = await searchWithOpenRouterSonar(query);
+      if (sonar) return { ok: true, query, ...sonar };
+    } catch (err) {
+      errors.push(err?.message || "OpenRouter search failed");
+    }
+
+    try {
+      const grounded = await searchWithGeminiGrounding(query);
+      if (grounded) return { ok: true, query, ...grounded };
+    } catch (err) {
+      errors.push(err?.message || "Gemini grounding failed");
+    }
+
+    return {
+      ok: false,
+      error: errors.length
+        ? errors[errors.length - 1]
+        : "Web search is not configured (set OPENROUTER_API_KEY or TAVILY_API_KEY).",
+      query,
+    };
   },
 };

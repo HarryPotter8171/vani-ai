@@ -1340,16 +1340,25 @@ export default function ChatPage() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [clearAgentExecution, clearResearch, stopTts, resetArtifactState, clearMessages, loadChat]);
 
+  const syncScrollState = useCallback((el: HTMLElement | null) => {
+    if (!el) {
+      setShowScrollToBottom(false);
+      return;
+    }
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    const distanceFromBottom = Math.max(0, maxScroll - el.scrollTop);
+    const isNearBottom = distanceFromBottom <= Math.max(120, Math.min(200, messagesBottomInset * 0.45));
+    stickToBottomRef.current = isNearBottom;
+    const shouldShow = maxScroll > 180 && distanceFromBottom > 120;
+    setShowScrollToBottom((prev) => (prev === shouldShow ? prev : shouldShow));
+  }, [messagesBottomInset]);
+
   const handleMessagesScroll = useCallback((event: React.UIEvent<HTMLElement>) => {
     const el = event.currentTarget;
     const id = activeChatIdRef.current;
     if (id) scrollPositionsRef.current.set(id, el.scrollTop);
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const isNearBottom = distanceFromBottom < Math.max(140, messagesBottomInset * 0.35);
-    stickToBottomRef.current = isNearBottom;
-    const shouldShow = !isNearBottom && el.scrollHeight - el.clientHeight > 180;
-    setShowScrollToBottom((prev) => (prev === shouldShow ? prev : shouldShow));
-  }, [messagesBottomInset]);
+    syncScrollState(el);
+  }, [syncScrollState]);
 
   const handleScrollToLatest = useCallback(() => {
     const container = messagesContainerRef.current;
@@ -1410,16 +1419,20 @@ export default function ChatPage() {
       container.style.scrollBehavior = 'auto';
       container.scrollTop = scrollPositionsRef.current.get(restoreTargetId) ?? container.scrollHeight;
       container.style.scrollBehavior = previousBehavior;
-      stickToBottomRef.current = true;
+      syncScrollState(container);
       return;
     }
 
-    if (!stickToBottomRef.current) return;
+    if (!stickToBottomRef.current) {
+      syncScrollState(container);
+      return;
+    }
 
     // Instant while streaming (avoids janky smooth-scroll fights); smooth for settled turns.
     const behavior: ScrollBehavior = isLoading || isAgentRunning || isResearchRunning ? 'auto' : 'smooth';
     container.scrollTo({ top: container.scrollHeight, behavior });
-  }, [messages, isLoading, isAgentRunning, isResearchRunning, agentExecutor.progress, researchState.progress]);
+    setShowScrollToBottom(false);
+  }, [messages, isLoading, isAgentRunning, isResearchRunning, agentExecutor.progress, researchState.progress, syncScrollState]);
 
   // When the composer grows/shrinks (multiline, attachments), keep a bottom-pinned
   // thread clear of the overlay without fighting a restored mid-thread position.
@@ -1427,10 +1440,14 @@ export default function ChatPage() {
     const container = messagesContainerRef.current;
     if (!container || composerHeight <= 0) return;
     if (pendingScrollRestoreRef.current) return;
-    if (!stickToBottomRef.current) return;
+    if (!stickToBottomRef.current) {
+      syncScrollState(container);
+      return;
+    }
 
     container.scrollTop = container.scrollHeight;
-  }, [composerHeight, messagesBottomInset]);
+    setShowScrollToBottom(false);
+  }, [composerHeight, messagesBottomInset, syncScrollState]);
 
   // Soft-keyboard open/close — re-pin to bottom so the latest turn stays visible.
   const prevKeyboardInsetRef = useRef(0);

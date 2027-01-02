@@ -874,10 +874,10 @@ function Sidebar({
 
           {!rail ? <div className="vani-divider mx-4 mt-1" /> : null}
 
-          {/* Projects + Recent chats */}
+          {/* Projects + Recent chats — always keep generous scrollable height */}
           <div
             className={cn(
-              'custom-scrollbar mt-2 flex-1 space-y-5 overflow-y-auto py-1 max-md:overscroll-y-contain max-md:[-webkit-overflow-scrolling:touch]',
+              'custom-scrollbar mt-2 min-h-[200px] flex-1 space-y-4 overflow-y-auto py-2 max-md:overscroll-y-contain max-md:[-webkit-overflow-scrolling:touch]',
               rail ? 'hidden' : 'px-2.5'
             )}
           >
@@ -1076,15 +1076,15 @@ function Sidebar({
             onChange={(e) => void handleKnowledgePick(e.target.files)}
  />
 
-          {/* Bottom — Tools · Personal */}
+          {/* Bottom — Compact Tools · Personal */}
           <div
             className={cn(
-              'mt-auto space-y-0.5 border-t border-divider py-3',
+              'mt-auto shrink-0 space-y-1 border-t border-divider py-2',
               rail ? 'px-1.5' : 'px-2.5'
             )}
           >
             {hasConversationTools && !rail && (
-              <SidebarNavSection id="tools" title="Tools" className="mb-1">
+              <SidebarNavSection id="tools" title="Tools" defaultOpen={false} className="mb-0.5">
                 <div className="space-y-0.5 px-0.5">
                 {hasCodeInterpreter && onShowCodeInterpreter && (
                   <button
@@ -1261,57 +1261,51 @@ function Sidebar({
                 </button>
               </div>
             ) : (
-            <SidebarNavSection id="personal" title="Personal" defaultOpen>
-              <div className="space-y-0.5 px-0.5">
-            <UserMenu variant="sidebar" />
-
-            <button
-              type="button"
-              onClick={() => {
-                onOpenSettings?.();
-                if (window.innerWidth < 768) onClose();
-              }}
-              className={bottomActionClass}
-              aria-label="Settings"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-surface-hover text-text-secondary">
-                <Settings size={14} strokeWidth={1.75} />
-              </span>
-              Settings
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                (onOpenBilling || onOpenSettings)?.();
-                if (window.innerWidth < 768) onClose();
-              }}
-              className={bottomActionClass}
-              aria-label="VANI Pro"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-accent-muted text-accent">
-                <Crown size={14} strokeWidth={2} />
-              </span>
-              VANI Pro
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={bottomActionClass}
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-surface-hover text-text-secondary">
-                {mounted && theme === 'dark' ? (
-                  <Sun size={14} strokeWidth={1.75} />
-                ) : (
-                  <Moon size={14} strokeWidth={1.75} />
-                )}
-              </span>
-              Theme
-            </button>
+              <div className="space-y-1.5 px-0.5">
+                <UserMenu variant="sidebar" />
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenSettings?.();
+                      if (window.innerWidth < 768) onClose();
+                    }}
+                    aria-label="Settings"
+                    title="Settings"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-border/60 bg-surface-secondary/50 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-foreground active:scale-95"
+                  >
+                    <Settings size={13} strokeWidth={1.8} />
+                    <span>Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (onOpenBilling || onOpenSettings)?.();
+                      if (window.innerWidth < 768) onClose();
+                    }}
+                    aria-label="VANI Pro"
+                    title="VANI Pro"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-accent/25 bg-accent-muted text-xs font-semibold text-accent transition-colors hover:bg-accent/20 active:scale-95"
+                  >
+                    <Crown size={13} strokeWidth={2} />
+                    <span>Pro</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                    title="Theme"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-border/60 bg-surface-secondary/50 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-foreground active:scale-95"
+                  >
+                    {mounted && theme === 'dark' ? (
+                      <Sun size={13} strokeWidth={1.8} />
+                    ) : (
+                      <Moon size={13} strokeWidth={1.8} />
+                    )}
+                    <span>{mounted && theme === 'dark' ? 'Light' : 'Dark'}</span>
+                  </button>
+                </div>
               </div>
-            </SidebarNavSection>
             )}
           </div>
         </div>
@@ -1322,7 +1316,7 @@ function Sidebar({
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize sidebar"
-            aria-valuemin={70}
+            aria-valuemin={240}
             aria-valuemax={360}
             aria-valuenow={expandedWidth}
             title="Drag to resize · Double-click to reset"
