@@ -62,12 +62,21 @@ export default function DynamicHome({ onSuggestionClick }: DynamicHomeProps) {
       transition={{ duration: 0.36, ease: EASE.smooth }}
       className="mx-auto w-full max-w-full px-2 sm:px-0 md:max-w-3xl lg:max-w-[800px]"
     >
-      <div className="flex flex-col items-center px-2 text-center max-md:pt-2 sm:px-0">
+      <div className="relative flex flex-col items-center px-2 text-center max-md:pt-2 sm:px-0">
+        {/* Ultra-refined ambient radial glow behind VANI mark (tuned for Light & Dark) */}
+        <div
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute -top-12 left-1/2 h-48 w-80 -translate-x-1/2 rounded-full blur-3xl',
+            'bg-[radial-gradient(ellipse_at_center,rgba(107,92,255,0.16)_0%,rgba(167,139,250,0.08)_45%,transparent_72%)]',
+            'dark:bg-[radial-gradient(ellipse_at_center,rgba(94,77,245,0.28)_0%,rgba(129,140,248,0.12)_48%,transparent_76%)]'
+          )}
+        />
         <motion.div
           initial={{ opacity: 0, scale: 0.9, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ ...SPRING.gentle, delay: 0.02 }}
-          className="mb-4 max-md:mb-3 md:mb-5"
+          className="relative mb-4 max-md:mb-3 md:mb-5"
         >
           <VaniOrb state="idle" size={64} glow />
         </motion.div>

@@ -70,6 +70,7 @@ import { useCanvas } from '@/hooks/useCanvas';
 import OpenCanvasConfirmSheet from '@/components/canvas/OpenCanvasConfirmSheet';
 import { useProjects } from '@/hooks/useProjects';
 import { useChatHistory } from '@/hooks/useChatHistory';
+import { useAuthUser } from '@/hooks/useAuthUser';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { QuotaExceededBanner } from '@/components/billing/QuotaExceededBanner';
@@ -144,6 +145,8 @@ export default function ChatPage() {
     updateProjectChatTitle,
   } = useProjects();
 
+  const { userKey } = useAuthUser();
+
   const {
     chats: recentChats,
     isLoading: isLoadingChats,
@@ -165,7 +168,7 @@ export default function ChatPage() {
     saveTitle,
     updateChatPinned,
     setChatPinned,
-  } = useChatHistory();
+  } = useChatHistory(userKey);
 
   const { showToast } = useToast();
   const confirm = useConfirm();
@@ -1737,15 +1740,20 @@ export default function ChatPage() {
       return () => cancelAnimationFrame(id);
     }
     let cancelled = false;
-    fetchAnalyticsIdentity()
-      .then((id) => {
-        if (!cancelled && id?.isPlatformAdmin) setShowAnalyticsNav(true);
-      })
-      .catch(() => {
-        /* non-admin — keep Analytics hidden */
-      });
+    // Defer non-critical platform-admin probe so initial cold-start bandwidth
+    // goes exclusively to /api/models and /api/chat/list.
+    const timer = window.setTimeout(() => {
+      fetchAnalyticsIdentity()
+        .then((id) => {
+          if (!cancelled && id?.isPlatformAdmin) setShowAnalyticsNav(true);
+        })
+        .catch(() => {
+          /* non-admin — keep Analytics hidden */
+        });
+    }, 3000);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, []);
 

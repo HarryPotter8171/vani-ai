@@ -110,7 +110,6 @@ export function useBrowser({
     if (!enabled) return;
 
     let cancelled = false;
-    let didInitialProbe = false;
 
     const shouldPollApprovals = () => {
       if (typeof document !== 'undefined' && document.hidden) return false;
@@ -141,8 +140,9 @@ export function useBrowser({
       }
     };
 
-    if (!didInitialProbe) {
-      didInitialProbe = true;
+    // Defer approvals polling until the Browser panel opens or a run starts
+    // so cold-start workspace boot only prioritizes models & chat list.
+    if (shouldPollApprovals()) {
       void tick(true);
     }
 

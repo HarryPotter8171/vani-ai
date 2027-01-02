@@ -759,7 +759,7 @@ function Sidebar({
                   </span>
                   <span
                     className={cn(
-                      'rounded-md px-1.5 py-0.5 text-micro font-semibold tabular-nums',
+                      'hidden md:inline-flex rounded-md px-1.5 py-0.5 text-micro font-semibold tabular-nums',
                       'bg-white/18 text-text-on-accent/90'
                     )}
                   >
@@ -819,7 +819,16 @@ function Sidebar({
                   className={navRowClass}
                 >
                   <Icon size={16} strokeWidth={1.75} className="shrink-0" />
-                  {!rail ? label : null}
+                  {!rail ? (
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                      <span className="truncate">{label}</span>
+                      {action === 'search' ? (
+                        <kbd className="hidden md:inline-flex shrink-0 items-center rounded-md border border-border/80 bg-surface-secondary/70 px-1.5 py-0.5 font-sans text-[10px] font-semibold tracking-tight text-text-tertiary">
+                          ⌘K
+                        </kbd>
+                      ) : null}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </nav>

@@ -307,3 +307,7 @@ export function useToast(): ToastContextValue {
   }
   return ctx;
 }
+
+export function useToastOptional(): ToastContextValue | null {
+  return useContext(ToastContext);
+}

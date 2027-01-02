@@ -42,14 +42,13 @@ async function ensureInitialized() {
   if (!initPromise) {
     initPromise = (async () => {
       await connectMongo(undefined, { logger });
-      await Promise.allSettled([
-        Chat.createIndexes().catch((err) =>
-          logger.warn({ err: err?.message }, "[vercel] Chat index creation deferred")
-        ),
-        initBilling().catch((err) =>
-          logger.warn({ err: err?.message }, "[vercel] Billing init deferred")
-        ),
-      ]);
+      // Do not block the first cold-start response on Atlas index verification.
+      void Chat.createIndexes().catch((err) =>
+        logger.warn({ err: err?.message }, "[vercel] Chat index creation deferred")
+      );
+      await initBilling().catch((err) =>
+        logger.warn({ err: err?.message }, "[vercel] Billing init deferred")
+      );
     })().catch((err) => {
       initPromise = null;
       throw err;

@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
 import { Check, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useToastOptional } from '@/components/ui/Toast';
 import { markdownUrlTransform, safeHref, isRenderableImageSrc, stripHallucinatedImageMarkdown } from '@/lib/safeUrl';
 
 /** Stable base plugins — math/KaTeX loaded on demand when `$` / `$$` present. */
@@ -86,12 +87,14 @@ function FencedCode({
 }: React.HTMLAttributes<HTMLElement>) {
   const match = /language-(\w+)/.exec(className || '');
   const [copied, setCopied] = useState(false);
+  const toast = useToastOptional();
   const codeString = String(children).replace(/\n$/, '');
   const language = normalizeLang(match?.[1]);
 
   const handleCopy = () => {
     void navigator.clipboard.writeText(codeString);
     setCopied(true);
+    toast?.toastSuccess('Code copied', { duration: 1800 });
     setTimeout(() => setCopied(false), 2000);
   };
 

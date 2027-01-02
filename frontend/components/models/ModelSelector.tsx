@@ -8,11 +8,25 @@ import { cn } from '@/lib/utils';
 import {
   AUTO_MODEL_KEY,
   fetchModelsCatalog,
+  getCachedModelsCatalog,
   type ModelOption,
 } from '@/lib/models';
 import { EASE, SPRING, DROPDOWN_MOTION } from '@/lib/motion';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
+import { useAuthUser } from '@/hooks/useAuthUser';
+
+function capabilityBadges(m: ModelOption): string[] {
+  const badges: string[] = [];
+  const hay = `${m.key} ${m.id} ${m.displayName}`.toLowerCase();
+  const caps = (m.capabilities || []).map((c) => c.toLowerCase());
+  if (/flash|lite|mini|luna|haiku|fast/.test(hay)) badges.push('Fast');
+  else if (/pro|hydrogen|terra|sonnet|opus|maverick/.test(hay)) badges.push('Pro');
+  if (caps.includes('vision') || /vision|gemini|gpt-5|claude|deepseek-v4/.test(hay)) badges.push('Vision');
+  if (/reason|hydrogen|r1|o3|o4/.test(hay) || caps.includes('reasoning')) badges.push('Reasoning');
+  if (/sonar|perplexity/.test(hay)) badges.push('Search');
+  return badges.slice(0, 2);
+}
 
 type SectionId = 'google' | 'openai' | 'anthropic' | 'opensource';
 
@@ -62,9 +76,11 @@ export default function ModelSelector({
 }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const { userKey } = useAuthUser();
   const [models, setModels] = useState<ModelOption[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
   const isDesktop = useIsDesktop();
 
   useEffect(() => {
@@ -74,7 +90,25 @@ export default function ModelSelector({
 
   useEffect(() => {
     let cancelled = false;
-    fetchModelsCatalog()
+    const cached = getCachedModelsCatalog(userKey);
+    if (cached && cached.models.length > 0) {
+      const id = requestAnimationFrame(() => {
+        if (!cancelled) setModels(cached.models.filter((m) => m.enabled));
+      });
+      // Still revalidate silently in the background.
+      fetchModelsCatalog(true, userKey)
+        .then((catalog) => {
+          if (!cancelled) setModels(catalog.models.filter((m) => m.enabled));
+        })
+        .catch(() => {
+          /* keep cached models silently if refresh fails */
+        });
+      return () => {
+        cancelled = true;
+        cancelAnimationFrame(id);
+      };
+    }
+    fetchModelsCatalog(false, userKey)
       .then((catalog) => {
         if (cancelled) return;
         setModels(catalog.models.filter((m) => m.enabled));
@@ -85,7 +119,7 @@ export default function ModelSelector({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,7 +128,23 @@ export default function ModelSelector({
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const container = listboxRef.current;
+        if (!container) return;
+        const options = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+        if (options.length === 0) return;
+        e.preventDefault();
+        const currentIdx = options.indexOf(document.activeElement as HTMLButtonElement);
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? (currentIdx + 1) % options.length
+            : (currentIdx - 1 + options.length) % options.length;
+        options[nextIdx]?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -237,12 +287,20 @@ export default function ModelSelector({
                         )}
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
+                          <span className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate text-sm font-medium tracking-[-0.014em] text-foreground">
                               {m.displayName}
                             </span>
+                            {capabilityBadges(m).map((badge) => (
+                              <span
+                                key={badge}
+                                className="rounded-full bg-surface-secondary px-1.5 py-[1px] text-[10px] font-semibold tracking-tight text-text-tertiary ring-1 ring-border/70 dark:bg-white/[0.06] dark:ring-white/[0.08]"
+                              >
+                                {badge}
+                              </span>
+                            ))}
                             {isProjectDefault ? (
-                              <span className="rounded-md bg-surface-hover px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wide text-text-tertiary">
+                              <span className="rounded-md bg-accent-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
                                 Project
                               </span>
                             ) : null}
@@ -320,12 +378,13 @@ export default function ModelSelector({
         <AnimatePresence>
           {open && (
             <motion.div
+              ref={listboxRef}
               role="listbox"
               {...DROPDOWN_MOTION}
               className={cn(
                 'absolute bottom-full right-0 z-50 mb-2',
-                'w-[min(300px,calc(100vw-2rem))] overflow-hidden',
-                'rounded-[20px] menu-surface shadow-3'
+                'w-[min(320px,calc(100vw-2rem))] overflow-hidden',
+                'rounded-[20px] menu-surface backdrop-blur-xl shadow-3'
               )}
             >
               <div className="border-b border-divider px-4 py-3">

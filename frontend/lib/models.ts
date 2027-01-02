@@ -71,10 +71,54 @@ export const PROVIDER_COLORS: Record<string, string> = {
 };
 
 let catalogCache: ModelsCatalog | null = null;
+let catalogCacheScope: string | null = null;
 let catalogPromise: Promise<ModelsCatalog> | null = null;
 
-export async function fetchModelsCatalog(force = false): Promise<ModelsCatalog> {
-  if (!force && catalogCache) return catalogCache;
+const MODELS_CACHE_PREFIX = 'vani-models-cache:';
+
+function cacheKeyForScope(scope?: string | null): string {
+  const clean = (scope || 'anon').trim().toLowerCase();
+  return `${MODELS_CACHE_PREFIX}${clean}`;
+}
+
+/** Read the last persisted /api/models catalog for instant frame-0 rendering. */
+export function getCachedModelsCatalog(scope?: string | null): ModelsCatalog | null {
+  if (catalogCache && (!scope || catalogCacheScope === scope.trim().toLowerCase())) {
+    return catalogCache;
+  }
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(cacheKeyForScope(scope));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ModelsCatalog;
+    if (!parsed || !Array.isArray(parsed.models) || parsed.models.length === 0) {
+      return null;
+    }
+    catalogCache = parsed;
+    catalogCacheScope = (scope || 'anon').trim().toLowerCase();
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedModelsCatalog(scope: string | null | undefined, data: ModelsCatalog) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(cacheKeyForScope(scope), JSON.stringify(data));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+export async function fetchModelsCatalog(
+  force = false,
+  scope?: string | null
+): Promise<ModelsCatalog> {
+  const normalizedScope = (scope || 'anon').trim().toLowerCase();
+  if (!force && catalogCache && catalogCacheScope === normalizedScope) {
+    return catalogCache;
+  }
   if (!force && catalogPromise) return catalogPromise;
 
   catalogPromise = (async () => {
@@ -82,6 +126,8 @@ export async function fetchModelsCatalog(force = false): Promise<ModelsCatalog> 
     if (!res.ok) throw new Error('Unable to load models');
     const data = (await res.json()) as ModelsCatalog;
     catalogCache = data;
+    catalogCacheScope = normalizedScope;
+    writeCachedModelsCatalog(normalizedScope, data);
     return data;
   })();
 

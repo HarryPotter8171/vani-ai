@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { DROPDOWN_MOTION, EASE, SPRING } from '@/lib/motion';
 import { useOnClickOutside } from '@/hooks/useOnClickOutside';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
+import { useToastOptional } from '@/components/ui/Toast';
 
 export type TtsState = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -92,6 +93,7 @@ function MessageActionsInner({
   const moreRef = React.useRef<HTMLDivElement>(null);
   const menuId = useId();
   const isDesktop = useIsDesktop();
+  const toast = useToastOptional();
   const liked = feedbackProp !== undefined ? feedbackProp : localFeedback;
 
   useEffect(() => {
@@ -115,11 +117,12 @@ function MessageActionsInner({
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      toast?.toastSuccess('Copied to clipboard', { duration: 1800 });
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       /* ignore */
     }
-  }, [content]);
+  }, [content, toast]);
 
   const setLiked = (value: 'up' | 'down' | null) => {
     if (onFeedback) onFeedback(value);

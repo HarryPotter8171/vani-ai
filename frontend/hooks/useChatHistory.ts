@@ -49,13 +49,69 @@ function sortChats(chats: ChatSummary[]): ChatSummary[] {
  * paired with an optimistic local-state update (and rollback on failure)
  * so the sidebar reacts instantly without waiting on a round trip.
  */
-export function useChatHistory() {
-  // `serverChats` is whatever the last resolved `/chat/list` request
-  // returned. `query` is the raw, un-debounced search box value.
+const CHATS_CACHE_PREFIX = 'vani-chats-cache:';
+
+function chatsCacheKey(scope?: string | null): string | null {
+  const clean = (scope || '').trim().toLowerCase();
+  return clean ? `${CHATS_CACHE_PREFIX}${clean}` : null;
+}
+
+function readCachedChats(scope?: string | null): ChatSummary[] {
+  if (typeof window === 'undefined') return [];
+  const key = chatsCacheKey(scope);
+  if (!key) return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatSummary[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedChats(scope: string | null | undefined, chats: ChatSummary[]) {
+  if (typeof window === 'undefined') return;
+  const key = chatsCacheKey(scope);
+  if (!key) return;
+  try {
+    // Store at most 40 compact summaries so localStorage stays tiny & instant.
+    window.localStorage.setItem(key, JSON.stringify(chats.slice(0, 40)));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+export function useChatHistory(cacheScope?: string | null) {
+  // `serverChats` hydrates from per-account localStorage cache for 0ms sidebar
+  // render while silently refreshing authoritative data from /chat/list.
   const [serverChats, setServerChats] = useState<ChatSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const hydratedScopeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const normalized = (cacheScope || '').trim().toLowerCase();
+    if (!normalized || hydratedScopeRef.current === normalized) return;
+    hydratedScopeRef.current = normalized;
+    const cached = readCachedChats(normalized);
+    if (cached.length > 0) {
+      const id = requestAnimationFrame(() => {
+        setServerChats((prev) => (prev.length === 0 ? cached : prev));
+        setIsLoading(false);
+      });
+      return () => cancelAnimationFrame(id);
+    }
+  }, [cacheScope]);
+
+  // Keep per-account cache synced when serverChats mutates without an active search query.
+  useEffect(() => {
+    if (!cacheScope || query.trim()) return;
+    if (serverChats.length > 0) {
+      writeCachedChats(cacheScope, serverChats);
+    }
+  }, [cacheScope, query, serverChats]);
 
   // The network request is debounced (throttles calls while typing); the
   // rendered list is *not* — it's instantly re-filtered client-side against
@@ -86,7 +142,11 @@ export function useChatHistory() {
       const data: RawChatSummary[] = await response.json();
       if (requestId !== requestIdRef.current) return; // stale response
 
-      setServerChats(data.map(mapChat));
+      const mapped = data.map(mapChat);
+      setServerChats(mapped);
+      if (!effectiveQuery.trim()) {
+        writeCachedChats(cacheScope, mapped);
+      }
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
       setError(toUserFacingError(err, "Couldn't load conversations"));
@@ -94,7 +154,7 @@ export function useChatHistory() {
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }
-  }, [debouncedQuery]);
+  }, [debouncedQuery, cacheScope]);
 
   // Fetches immediately on mount; re-fetches whenever the debounced query
   // settles (i.e. the user has paused typing for 250ms).
