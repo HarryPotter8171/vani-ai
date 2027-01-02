@@ -1,0 +1,21 @@
+name: Keep API Warm (IST Daytime)
+
+on:
+  schedule:
+    # Runs every 20 minutes during active Indian daytime hours
+    # (03:00–18:00 UTC = 8:30 AM – 11:30 PM IST).
+    # Keeps private-repo GitHub Actions usage around ~1,380 min/month
+    # (well under the 2,000 min/month free tier).
+    - cron: "*/20 3-17 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping vani-ai-api health endpoint
+        run: |
+          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 "https://vani-ai-api.vercel.app/health")
+          echo "GET /health -> HTTP $status"
+          test "$status" -eq 200

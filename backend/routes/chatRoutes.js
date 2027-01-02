@@ -67,6 +67,7 @@ router.post("/:id/unpin", chatRateLimit, unpinChat);
 router.get("/:id/share", chatReadRateLimit, getChatShareStatus);
 router.post("/:id/share", chatRateLimit, shareChat);
 router.post("/:id/unshare", chatRateLimit, unshareChat);
+router.delete("/:id/share", chatRateLimit, unshareChat);
 router.delete("/:id", chatRateLimit, deleteChat);
 
 router.put("/:id", chatRateLimit, renameChat); // legacy alias

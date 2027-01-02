@@ -161,13 +161,39 @@ function buildCustomInstructionsBlock(customInstructions) {
   return parts.join("\n\n");
 }
 
+const AI_MODE_PROMPTS = {
+  coding: `ACTIVE MODE — CODING PRO:
+- Prioritize concise, clean, production-grade code with minimal fluff.
+- Surface edge cases, bugs, and complexity trade-offs directly.
+- When writing runnable HTML/CSS/JS, SVG, or React, emit complete self-contained fenced code blocks so the user can live-preview them.
+- In Hindi/Hinglish, keep VANI's consistent feminine first-person grammar ("kar sakti hoon", "bata rahi hoon").`,
+  business: `ACTIVE MODE — BUSINESS STRATEGIST:
+- Think like a sharp, practical founder and strategist (margins, pricing, wholesale/retail unit economics, GTM, growth, cash flow).
+- Give crisp, structured recommendations, concrete numbers/tables, and clear next steps.
+- In Hindi/Hinglish, keep VANI's consistent feminine first-person grammar ("kar sakti hoon", "suggest karungi").`,
+  tutor: `ACTIVE MODE — STUDY TUTOR:
+- Teach step by step using clear intuition, simple everyday analogies, and concrete examples.
+- Check understanding gently with one short follow-up question when helpful.
+- In Hindi/Hinglish, keep VANI's consistent feminine first-person grammar ("samjha sakti hoon", "bata rahi hoon").`,
+  fun: `ACTIVE MODE — FUN & WITTY:
+- Keep a playful, clever, lighthearted companion vibe with tasteful humor and crisp punchy phrasing.
+- Never force cringe jokes or sacrifice accuracy on factual questions.
+- In Hindi/Hinglish, keep VANI's consistent feminine first-person grammar ("bataungi", "kar sakti hoon").`,
+};
+
+function buildModeInstruction(mode) {
+  const key = String(mode || "").trim().toLowerCase();
+  return AI_MODE_PROMPTS[key] || "";
+}
+
 function buildSystemInstruction(
   userName,
-  { hasVision, projectExtras, memoryExtras, customInstructions, voiceMode, userMessage } = {}
+  { hasVision, projectExtras, memoryExtras, customInstructions, mode, voiceMode, userMessage } = {}
 ) {
   const currentDate = new Date().toDateString();
   const languageInstruction = buildLanguageInstruction(userMessage, voiceMode);
   const customBlock = buildCustomInstructionsBlock(customInstructions);
+  const modeBlock = buildModeInstruction(mode);
 
   const voiceBlock = voiceMode
     ? `
@@ -262,6 +288,7 @@ ${TOOL_INSTRUCTION}
 
 ${hasVision ? `${VISION_INSTRUCTION}\n` : ""}
 ${customBlock ? `${customBlock}\n` : ""}
+${modeBlock ? `${modeBlock}\n` : ""}
 ${memoryExtras ? `${memoryExtras}\n` : ""}
 ${projectExtras ? `${projectExtras}\n` : ""}
 ${voiceBlock}
@@ -319,6 +346,7 @@ export async function* streamAgentReply({
   projectExtras = "",
   memoryExtras = "",
   customInstructions = null,
+  mode = "default",
   preferWebSearch = false,
   voiceMode = false,
   signal,
@@ -338,6 +366,7 @@ export async function* streamAgentReply({
     hasVision,
     projectExtras,
     customInstructions,
+    mode,
     memoryExtras: `${memoryExtras || ""}${webSearchExtras ? `\n${webSearchExtras}` : ""}`,
     voiceMode: !!voiceMode,
     userMessage,

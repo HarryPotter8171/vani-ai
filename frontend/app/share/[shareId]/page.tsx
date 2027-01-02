@@ -64,7 +64,7 @@ function SharedChatBody({ shareId }: { shareId: string }) {
   }, [shareId]);
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <main className="min-h-dvh bg-background text-foreground">
       <header className="sticky top-0 z-10 border-b border-black/[0.06] bg-background/80 backdrop-blur-xl dark:border-white/[0.08]">
         <div className="mx-auto flex max-w-[760px] items-center justify-between px-5 py-3.5 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5">
@@ -144,7 +144,7 @@ function SharedChatBody({ shareId }: { shareId: string }) {
                   'text-sm font-medium text-white transition hover:brightness-110'
                 )}
               >
-                Open VANI AI
+                Try VANI AI
                 <ArrowUpRight size={13} strokeWidth={2} />
               </Link>
             </div>

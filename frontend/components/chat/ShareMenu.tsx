@@ -35,6 +35,7 @@ export default function ShareMenu({ chatId }: ShareMenuProps) {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
+      showToast('Share link copied', 'success', { duration: 1800 });
       setTimeout(() => setCopied(false), 2000);
     } catch {
       showToast('Unable to copy the link — please copy it manually.', 'error');
@@ -44,6 +45,7 @@ export default function ShareMenu({ chatId }: ShareMenuProps) {
   const handleToggleShare = async () => {
     if (isShared) {
       await disable();
+      showToast('Public link revoked', 'info', { duration: 1800 });
     } else {
       await enable();
       showToast('Anyone with the link can now view this conversation.', 'success');

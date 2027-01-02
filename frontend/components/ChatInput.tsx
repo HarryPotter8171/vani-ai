@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils';
 import AttachmentPreview from '@/components/chat/AttachmentPreview';
 import AttachmentLightbox from '@/components/chat/AttachmentLightbox';
 import ComposerPlusMenu from '@/components/chat/ComposerPlusMenu';
+import ModeSelector from '@/components/chat/ModeSelector';
+import type { AiModeId } from '@/lib/modes';
 import { useFileUpload } from '@/hooks/useFileUpload';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
@@ -61,6 +63,9 @@ export interface ChatInputProps {
   /** Model orchestrator selector. */
   selectedModel?: string;
   onSelectModel?: (modelKey: string) => void;
+  /** Persona mode selector (`Default`, `Coding Pro`, `Business`, `Study Tutor`, `Fun & Witty`). */
+  selectedMode?: AiModeId;
+  onSelectMode?: (mode: AiModeId) => void;
   projectDefaultModel?: string | null;
   /** Optional AI Dock / productivity strip rendered above the composer. */
   dock?: React.ReactNode;
@@ -96,6 +101,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
   onToggleDeepResearch,
   selectedModel = 'auto',
   onSelectModel,
+  selectedMode = 'default',
+  onSelectMode,
   projectDefaultModel = null,
   dock,
   placement = 'floating',
@@ -531,6 +538,15 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                         onSelectAgent(id);
                       }}
                       disabled={isLoading || deepResearchEnabled}
+                    />
+                  </div>
+                )}
+                {onSelectMode && (
+                  <div className="hidden sm:block">
+                    <ModeSelector
+                      value={selectedMode}
+                      onChange={onSelectMode}
+                      disabled={isLoading}
                     />
                   </div>
                 )}

@@ -100,6 +100,8 @@ interface UseChatOptions {
   preferWebSearchRef?: { current: boolean };
   /** Mutable ref for the selected model key (`auto`, `gemini`, `provider/model`). */
   selectedModelRef?: { current: string };
+  /** Mutable ref for the active AI persona mode (`default`, `coding`, `business`, `tutor`, `fun`). */
+  selectedModeRef?: { current: string };
   /** Quota / plan denials from UsageGuard (402/403). */
   onGateDenial?: (denial: GateDenial) => void;
 }
@@ -109,6 +111,7 @@ export function useChat(options?: UseChatOptions) {
   const onFirstMessagePersisted = options?.onFirstMessagePersisted;
   const preferWebSearchRef = options?.preferWebSearchRef;
   const selectedModelRef = options?.selectedModelRef;
+  const selectedModeRef = options?.selectedModeRef;
   const onGateDenial = options?.onGateDenial;
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -427,6 +430,10 @@ export function useChat(options?: UseChatOptions) {
           projectId: projectId || undefined,
           preferWebSearch: preferWebSearchRef?.current || undefined,
           model: selectedModelRef?.current || undefined,
+          mode:
+            selectedModeRef?.current && selectedModeRef.current !== 'default'
+              ? selectedModeRef.current
+              : undefined,
           voiceMode: options?.voiceMode || undefined,
           continueGenerating: continueFromId ? true : undefined,
         };

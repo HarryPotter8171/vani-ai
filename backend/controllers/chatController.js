@@ -581,6 +581,7 @@ export const createOrUpdateChat = async (req, res) => {
     fileIds,
     preferWebSearch,
     model: requestedModel,
+    mode,
     voiceMode,
     /** When true, stream normally without saving to Mongo history or memory. */
     temporary,
@@ -798,6 +799,7 @@ export const createOrUpdateChat = async (req, res) => {
       projectExtras,
       memoryExtras,
       customInstructions: isTemporary ? null : user.customInstructions || null,
+      mode: typeof mode === "string" ? mode : "default",
       preferWebSearch: !!preferWebSearch,
       voiceMode: !!voiceMode,
       model: requestedModel || undefined,

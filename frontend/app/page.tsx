@@ -80,6 +80,11 @@ import { forgetMemory } from '@/lib/memory';
 import type { Artifact } from '@/lib/artifacts';
 import type { ChatSummary, MessageAttachment } from '@/lib/types';
 import { isDevAuthClientEnabled } from '@/lib/auth/clientFlags';
+import {
+  persistAiMode,
+  readStoredAiMode,
+  type AiModeId,
+} from '@/lib/modes';
 import { fetchAnalyticsIdentity } from '@/lib/analytics';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
@@ -265,6 +270,22 @@ export default function ChatPage() {
     }
   }, []);
 
+  const [selectedMode, setSelectedMode] = useState<AiModeId>('default');
+  const selectedModeRef = React.useRef<AiModeId>('default');
+  useEffect(() => {
+    const stored = readStoredAiMode();
+    selectedModeRef.current = stored;
+    const id = requestAnimationFrame(() => setSelectedMode(stored));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  useEffect(() => {
+    selectedModeRef.current = selectedMode;
+  }, [selectedMode]);
+  const handleSelectMode = useCallback((next: AiModeId) => {
+    setSelectedMode(next);
+    persistAiMode(next);
+  }, []);
+
   const {
     messages,
     chatId,
@@ -289,6 +310,7 @@ export default function ChatPage() {
     onFirstMessagePersisted: handleFirstMessagePersisted,
     preferWebSearchRef,
     selectedModelRef,
+    selectedModeRef,
     onGateDenial: handleGateDenial,
   });
 
@@ -2519,6 +2541,8 @@ export default function ChatPage() {
                   onToggleDeepResearch={setDeepResearchEnabled}
                   selectedModel={selectedModel}
                   onSelectModel={handleSelectModel}
+                  selectedMode={selectedMode}
+                  onSelectMode={handleSelectMode}
                   projectDefaultModel={null}
                   onFilesDropped={handleFilesDropped}
                 />
@@ -2597,6 +2621,8 @@ export default function ChatPage() {
             onToggleDeepResearch={setDeepResearchEnabled}
             selectedModel={selectedModel}
             onSelectModel={handleSelectModel}
+            selectedMode={selectedMode}
+            onSelectMode={handleSelectMode}
             projectDefaultModel={activeProject?.settings?.model || null}
             onFilesDropped={handleFilesDropped}
           />

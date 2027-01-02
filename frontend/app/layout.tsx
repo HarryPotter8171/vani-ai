@@ -19,9 +19,22 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://vani-ai-ten.vercel.app'),
   title: 'VANI AI',
-  description: 'VANI — AI Operating System',
+  description: 'VANI — Your intelligent workspace for chat, code, images & voice.',
   manifest: '/manifest.webmanifest',
+  openGraph: {
+    type: 'website',
+    url: 'https://vani-ai-ten.vercel.app',
+    siteName: 'VANI AI',
+    title: 'VANI AI — Intelligent Workspace',
+    description: 'Chat, code with live preview, edit images, and talk naturally with VANI AI.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'VANI AI — Intelligent Workspace',
+    description: 'Chat, code with live preview, edit images, and talk naturally with VANI AI.',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

@@ -12,9 +12,10 @@ import React, {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToastOptional } from '@/components/ui/Toast';
+import CodePreviewDrawer, { mapPreviewLanguage } from '@/components/chat/CodePreviewDrawer';
 import { markdownUrlTransform, safeHref, isRenderableImageSrc, stripHallucinatedImageMarkdown } from '@/lib/safeUrl';
 
 /** Stable base plugins — math/KaTeX loaded on demand when `$` / `$$` present. */
@@ -87,9 +88,11 @@ function FencedCode({
 }: React.HTMLAttributes<HTMLElement>) {
   const match = /language-(\w+)/.exec(className || '');
   const [copied, setCopied] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const toast = useToastOptional();
   const codeString = String(children).replace(/\n$/, '');
   const language = normalizeLang(match?.[1]);
+  const canLivePreview = Boolean(mapPreviewLanguage(language));
 
   const handleCopy = () => {
     void navigator.clipboard.writeText(codeString);
@@ -120,28 +123,47 @@ function FencedCode({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          className={cn(
-            'flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1',
-            'text-micro font-medium',
-            'bg-white/[0.06] text-[var(--code-text)]/55 hover:bg-white/[0.11] hover:text-[var(--code-text)]/90',
-            'opacity-100 transition-opacity sm:opacity-80 sm:group-hover/code:opacity-100'
-          )}
-        >
-          {copied ? (
-            <>
-              <Check size={12} strokeWidth={2.5} className="text-emerald-400" />
-              <span className="text-emerald-400">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy size={12} strokeWidth={2} />
-              <span>Copy</span>
-            </>
-          )}
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canLivePreview ? (
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1',
+                'text-micro font-semibold',
+                'bg-accent/20 text-[#c4bdff] hover:bg-accent/35 hover:text-white',
+                'transition-colors'
+              )}
+              aria-label={`Preview ${language} code`}
+            >
+              <Eye size={12} strokeWidth={2.2} />
+              <span>Preview</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            className={cn(
+              'flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1',
+              'text-micro font-medium',
+              'bg-white/[0.06] text-[var(--code-text)]/55 hover:bg-white/[0.11] hover:text-[var(--code-text)]/90',
+              'opacity-100 transition-opacity sm:opacity-80 sm:group-hover/code:opacity-100'
+            )}
+          >
+            {copied ? (
+              <>
+                <Check size={12} strokeWidth={2.5} className="text-emerald-400" />
+                <span className="text-emerald-400">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy size={12} strokeWidth={2} />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="custom-scrollbar -webkit-overflow-scrolling-touch overflow-x-auto overscroll-x-contain">
@@ -174,6 +196,15 @@ function FencedCode({
           )}
         </Highlight>
       </div>
+
+      {canLivePreview ? (
+        <CodePreviewDrawer
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+          language={language}
+          code={codeString}
+        />
+      ) : null}
     </div>
   );
 }
