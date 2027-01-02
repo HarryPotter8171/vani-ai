@@ -356,9 +356,9 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
               'rounded-full max-md:rounded-[28px]',
               'bg-surface-input',
               'backdrop-blur-[var(--blur-glass)] backdrop-saturate-[1.8]',
-              'border border-border/70',
-              'shadow-[0_2px_12px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.03)]',
-              'dark:shadow-[0_4px_20px_rgba(0,0,0,0.28),0_1px_3px_rgba(0,0,0,0.18)]',
+              'border border-border/80 dark:border-white/[0.09]',
+              'shadow-[0_2px_14px_rgba(0,0,0,0.045),0_1px_2px_rgba(0,0,0,0.03)]',
+              'dark:shadow-[0_6px_24px_rgba(0,0,0,0.34),inset_0_0.5px_0_rgba(255,255,255,0.06)]',
               'transition-[background-color,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]',
               hasExtra && 'rounded-[28px]',
               isDragging && 'border-accent/45 bg-accent-muted shadow-focus'
@@ -569,10 +569,10 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                       'transition-all duration-normal ease-apple',
                       'touch-manipulation',
                       canSend
-                        ? 'bg-accent text-text-on-accent shadow-[0_1px_2px_var(--accent-muted),0_4px_14px_var(--accent-glow)] hover:bg-accent-hover'
+                        ? 'bg-accent text-text-on-accent shadow-[0_1px_2px_var(--accent-muted),0_4px_14px_var(--accent-glow)] hover:scale-[1.04] hover:bg-accent-hover active:scale-[0.94]'
                         : isLoading
-                          ? 'bg-accent/85 text-text-on-accent'
-                          : 'bg-surface-hover text-text-tertiary/40 cursor-not-allowed'
+                          ? 'bg-accent/90 text-text-on-accent hover:bg-accent active:scale-[0.94]'
+                          : 'bg-surface-hover text-text-tertiary/45 cursor-not-allowed'
                     )}
                     aria-label={isLoading ? 'Stop generating' : 'Send message'}
                   >

@@ -11,7 +11,7 @@ import {
   type ModelOption,
 } from '@/lib/models';
 import { EASE, SPRING, DROPDOWN_MOTION } from '@/lib/motion';
-import { Spinner } from '@/components/ui/Spinner';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 
 type SectionId = 'google' | 'openai' | 'anthropic' | 'opensource';
@@ -151,9 +151,16 @@ export default function ModelSelector({
           </button>
         </div>
       ) : models.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 py-8 text-caption text-text-tertiary">
-          <Spinner size={14} />
-          Loading models…
+        <div className="space-y-1.5 px-3 py-3" aria-busy="true" aria-label="Loading models">
+          {['72%', '60%', '78%', '55%', '66%'].map((w, i) => (
+            <div key={i} className="flex items-center gap-3 rounded-[12px] px-2 py-2">
+              <Skeleton className="h-8 w-8 shrink-0" rounded="md" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-3.5" rounded="sm" style={{ width: w }} />
+                <Skeleton className="h-2.5 w-24" rounded="sm" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : (
         <>

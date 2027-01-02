@@ -9,7 +9,8 @@ import React, {
   useCallback,
   useState,
 } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowDown } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
@@ -416,6 +417,7 @@ export default function ChatPage() {
   });
 
   const stickToBottomRef = useRef(true);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const chatIdRef = useRef(chatId);
   useEffect(() => {
     chatIdRef.current = chatId;
@@ -434,6 +436,7 @@ export default function ChatPage() {
   const handleSendWithOptionalAgent = useCallback(
     async (content: string, attachments?: MessageAttachment[]) => {
       stickToBottomRef.current = true;
+      setShowScrollToBottom(false);
 
       // Deep Research — multi-phase investigation pipeline.
       if (deepResearchEnabled) {
@@ -1230,13 +1233,106 @@ export default function ChatPage() {
     activeChatIdRef.current = chatId;
   }, [chatId]);
 
+  // URL persistence (?chat=<id>) so reload & browser Back/Forward reopen the exact thread.
+  const urlHydratedRef = useRef(false);
+  const didStartUrlHydrateRef = useRef(false);
+  const skipNextUrlSyncRef = useRef(false);
+  const lastSyncedChatIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || didStartUrlHydrateRef.current) return;
+    didStartUrlHydrateRef.current = true;
+    const initialId = new URLSearchParams(window.location.search).get('chat')?.trim();
+    if (!initialId || isTempChatId(initialId)) {
+      urlHydratedRef.current = true;
+      return;
+    }
+    pendingScrollRestoreRef.current = initialId;
+    stickToBottomRef.current = true;
+    void loadChat(initialId)
+      .then(() => {
+        lastSyncedChatIdRef.current = initialId;
+      })
+      .catch(() => {
+        pendingScrollRestoreRef.current = null;
+        window.history.replaceState(null, '', window.location.pathname || '/');
+      })
+      .finally(() => {
+        urlHydratedRef.current = true;
+      });
+  }, [loadChat]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !urlHydratedRef.current) return;
+    if (chatId && isTempChatId(chatId)) return;
+
+    if (skipNextUrlSyncRef.current) {
+      skipNextUrlSyncRef.current = false;
+      lastSyncedChatIdRef.current = chatId || null;
+      return;
+    }
+
+    const target = chatId ? `/?chat=${encodeURIComponent(chatId)}` : '/';
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current === target) {
+      lastSyncedChatIdRef.current = chatId || null;
+      return;
+    }
+
+    const prev = lastSyncedChatIdRef.current;
+    if (prev !== (chatId || null)) {
+      window.history.pushState({ chatId: chatId || null }, '', target);
+    } else {
+      window.history.replaceState({ chatId: chatId || null }, '', target);
+    }
+    lastSyncedChatIdRef.current = chatId || null;
+  }, [chatId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const id = new URLSearchParams(window.location.search).get('chat')?.trim() || null;
+      if (id === chatIdRef.current) return;
+      clearAgentExecution();
+      clearResearch();
+      stopTts();
+      resetArtifactState();
+      skipNextUrlSyncRef.current = true;
+      if (!id) {
+        clearMessages();
+        setShowScrollToBottom(false);
+        return;
+      }
+      pendingScrollRestoreRef.current = id;
+      stickToBottomRef.current = true;
+      setShowScrollToBottom(false);
+      void loadChat(id).catch(() => {
+        skipNextUrlSyncRef.current = false;
+        window.history.replaceState(null, '', '/');
+      });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [clearAgentExecution, clearResearch, stopTts, resetArtifactState, clearMessages, loadChat]);
+
   const handleMessagesScroll = useCallback((event: React.UIEvent<HTMLElement>) => {
     const el = event.currentTarget;
     const id = activeChatIdRef.current;
     if (id) scrollPositionsRef.current.set(id, el.scrollTop);
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottomRef.current = distanceFromBottom < Math.max(140, messagesBottomInset * 0.35);
+    const isNearBottom = distanceFromBottom < Math.max(140, messagesBottomInset * 0.35);
+    stickToBottomRef.current = isNearBottom;
+    const shouldShow = !isNearBottom && el.scrollHeight - el.clientHeight > 180;
+    setShowScrollToBottom((prev) => (prev === shouldShow ? prev : shouldShow));
   }, [messagesBottomInset]);
+
+  const handleScrollToLatest = useCallback(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    stickToBottomRef.current = true;
+    setShowScrollToBottom(false);
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  }, []);
 
   // Loading a conversation: fetches full history, restores its remembered
   // scroll position (or jumps to the latest message the first time it's
@@ -1260,6 +1356,7 @@ export default function ChatPage() {
       resetArtifactState();
       pendingScrollRestoreRef.current = id;
       stickToBottomRef.current = true;
+      setShowScrollToBottom(false);
 
       try {
         await loadChat(id);
@@ -2295,7 +2392,11 @@ export default function ChatPage() {
                   </PageTransition>
                 ) : messages.length === 0 ? (
                   <PageTransition viewKey="empty">
-                    <EmptyState />
+                    <EmptyState
+                      onSuggestionClick={(text) => {
+                        void handleSendWithOptionalAgent(text);
+                      }}
+                    />
                   </PageTransition>
                 ) : (
                   <PageTransition viewKey={viewKey}>
@@ -2437,6 +2538,34 @@ export default function ChatPage() {
               openBillingSettings('billing');
             }}
           />
+          <AnimatePresence>
+            {!isEmptyHome &&
+            !voiceLive &&
+            workspaceTab === 'chat' &&
+            messages.length > 0 &&
+            showScrollToBottom ? (
+              <motion.button
+                key="scroll-to-latest"
+                type="button"
+                onClick={handleScrollToLatest}
+                initial={{ opacity: 0, y: 8, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.94 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                style={{
+                  bottom:
+                    (composerHeight > 0 ? composerHeight : isDesktop ? 92 : 112) +
+                    (isDesktop ? 16 : 14),
+                }}
+                className="fixed left-1/2 z-[42] inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/80 bg-surface-elevated/92 px-3.5 py-1.5 text-caption font-medium text-foreground shadow-2 backdrop-blur-md transition-[background-color,border-color,transform] duration-150 hover:border-accent/35 hover:bg-surface-elevated active:scale-95 md:absolute dark:border-white/[0.1] dark:bg-surface-elevated/88"
+                aria-label="Scroll to latest message"
+              >
+                <ArrowDown size={13} strokeWidth={2.25} className="text-accent" />
+                <span>Latest</span>
+              </motion.button>
+            ) : null}
+          </AnimatePresence>
+
           {!isEmptyHome && workspaceTab !== 'automation' && !voiceLive ? (
           <ChatInput
             ref={chatInputRef}

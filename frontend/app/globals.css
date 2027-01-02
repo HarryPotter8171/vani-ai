@@ -694,52 +694,7 @@ html[data-wallpaper="none"] .app-background::before {
   opacity: 0;
 }
 
-/* Glass surfaces */
-.glass-panel {
-  background: var(--surface-glass);
-  backdrop-filter: blur(var(--blur-glass)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(160%);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-1), var(--glass-highlight);
-  border-radius: var(--radius);
-  transition: box-shadow var(--duration-enter) var(--ease-out), background var(--duration-enter) var(--ease-out);
-}
-
-.glass-panel-elevated {
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(calc(var(--blur-glass) * 1.1)) saturate(170%);
-  -webkit-backdrop-filter: blur(calc(var(--blur-glass) * 1.1)) saturate(170%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-3), var(--glass-highlight);
-  border-radius: var(--radius);
-  transition: box-shadow var(--duration-enter) var(--ease-out), background var(--duration-enter) var(--ease-out);
-}
-
-.glass-input {
-  background: var(--surface-input);
-  backdrop-filter: blur(var(--blur-glass)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(180%);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-2), var(--glass-highlight);
-  transition:
-    box-shadow var(--duration-normal) var(--ease-out),
-    border-color var(--duration-normal) var(--ease-out),
-    background var(--duration-normal) var(--ease-out);
-}
-
-.glass-input:focus-within {
-  background: var(--surface-glass-strong);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-  box-shadow: var(--focus-ring), var(--shadow-3), var(--glass-highlight);
-}
-
-.modal-surface {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-3);
-  color: var(--text-primary);
-}
+/* Glass panels & modal surfaces are styled via Tailwind utilities. */
 
 .modal-overlay {
   background: var(--overlay);
@@ -814,14 +769,20 @@ html[data-wallpaper="none"] .app-background::before {
   box-shadow: var(--focus-ring);
 }
 
-/* Composer shell — visible keyboard focus without outlining the inner textarea */
+/* Composer shell — visible ambient focus ring without outlining the inner textarea */
 .vani-composer:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06), var(--focus-ring);
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.07),
+    0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 html.dark .vani-composer:focus-within {
-  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.35), var(--focus-ring);
+  border-color: color-mix(in srgb, var(--accent) 50%, rgba(255, 255, 255, 0.1));
+  box-shadow:
+    0 10px 34px rgba(0, 0, 0, 0.44),
+    0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
 }
 
 .hover-lift {
@@ -915,196 +876,6 @@ html.dark .vani-composer:focus-within {
   left: 2px;
 }
 
-.action-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--surface-glass-strong) 80%, transparent) 0%,
-      var(--surface-glass) 100%
-    );
-  backdrop-filter: blur(var(--blur-glass)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(160%);
-  padding: var(--space-4);
-  text-align: left;
-  box-shadow: var(--shadow-1), var(--glass-highlight);
-  overflow: hidden;
-  isolation: isolate;
-  transition:
-    background var(--duration-normal) var(--ease-apple),
-    border-color var(--duration-normal) var(--ease-apple),
-    box-shadow var(--duration-normal) var(--ease-apple),
-    transform var(--duration-normal) var(--ease-apple);
-}
-
-.action-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    125deg,
-    transparent 35%,
-    color-mix(in srgb, white 8%, transparent) 48%,
-    transparent 62%
-  );
-  transform: translateX(-120%);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.action-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    120% 80% at 0% 0%,
-    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
-    transparent 55%
-  );
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-normal) var(--ease-out);
-  z-index: 0;
-}
-
-.action-card:hover {
-  background: var(--surface-glass-strong);
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
-  box-shadow: var(--shadow-2), var(--glass-highlight);
-  transform: translateY(-3px);
-}
-
-.action-card:hover::before {
-  opacity: 1;
-  animation: shine-sweep 0.85s var(--ease-smooth);
-}
-
-.action-card:hover::after {
-  opacity: 1;
-}
-
-.action-card:active {
-  transform: translateY(0) scale(0.985);
-}
-
-.action-card > * {
-  position: relative;
-  z-index: 2;
-}
-
-@keyframes shine-sweep {
-  from { transform: translateX(-120%); }
-  to { transform: translateX(120%); }
-}
-
-/* Bento card size variants */
-.premium-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background:
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--surface-glass-strong) 70%, transparent) 0%,
-      var(--surface-glass) 100%
-    );
-  backdrop-filter: blur(var(--blur-glass)) saturate(165%);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(165%);
-  padding: var(--space-4);
-  text-align: left;
-  box-shadow: var(--shadow-1), var(--glass-highlight);
-  overflow: hidden;
-  isolation: isolate;
-  transition:
-    background var(--duration-normal) var(--ease-apple),
-    border-color var(--duration-normal) var(--ease-apple),
-    box-shadow var(--duration-normal) var(--ease-apple),
-    transform 0.45s var(--ease-spring);
-}
-
-.premium-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    125deg,
-    transparent 38%,
-    color-mix(in srgb, white 7%, transparent) 50%,
-    transparent 62%
-  );
-  transform: translateX(-130%);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.premium-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--border));
-  box-shadow: var(--shadow-2), var(--glass-highlight);
-  transform: translateY(-3px);
-  background: var(--surface-glass-strong);
-}
-
-.premium-card:hover::before {
-  animation: shine-sweep 0.9s var(--ease-smooth);
-}
-
-.premium-card:active {
-  transform: translateY(0) scale(0.985);
-}
-
-.premium-card-lg {
-  padding: var(--space-6);
-  min-height: 168px;
-  gap: var(--space-4);
-}
-
-.premium-card-md {
-  padding: var(--space-5);
-  min-height: 132px;
-}
-
-.premium-card-sm {
-  padding: var(--space-4);
-  min-height: 108px;
-}
-
-.premium-card-wide {
-  padding: var(--space-5) var(--space-6);
-  min-height: 112px;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.bento-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-3);
-}
-
-@media (min-width: 640px) {
-  .bento-grid {
-    grid-template-columns: repeat(6, 1fr);
-    gap: var(--space-3);
-  }
-
-  .bento-span-2 { grid-column: span 2; }
-  .bento-span-3 { grid-column: span 3; }
-  .bento-span-4 { grid-column: span 4; }
-  .bento-span-6 { grid-column: span 6; }
-  .bento-row-2 { grid-row: span 2; }
-}
-
 /* Button ripple */
 .btn-ripple {
   position: relative;
@@ -1130,65 +901,6 @@ html.dark .vani-composer:focus-within {
   opacity: 1;
   transform: scale(1.6);
   transition: none;
-}
-
-/* Premium tooltip */
-.vani-tooltip {
-  position: relative;
-}
-
-.vani-tooltip[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(-50%) translateY(4px);
-  padding: 6px 10px;
-  border-radius: 10px;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--surface-elevated) 94%, transparent);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-2);
-  backdrop-filter: blur(16px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
-  z-index: 50;
-}
-
-.vani-tooltip[data-tip]:hover::after,
-.vani-tooltip[data-tip]:focus-visible::after {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-
-/* Floating label (composer / inputs) */
-.floating-label {
-  position: absolute;
-  left: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 14px;
-  color: var(--text-tertiary);
-  pointer-events: none;
-  transition: top var(--duration-normal) var(--ease-apple),
-    font-size var(--duration-normal) var(--ease-apple),
-    color var(--duration-normal) var(--ease-apple),
-    transform var(--duration-normal) var(--ease-apple);
-}
-
-.floating-label[data-float="true"],
-:focus-within > .floating-label {
-  top: 10px;
-  transform: none;
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent);
 }
 
 /* Sidebar section + active glow */
@@ -1230,42 +942,6 @@ html.dark .vani-composer:focus-within {
 .productivity-widget:hover {
   border-color: var(--border);
   background: var(--surface-hover);
-}
-
-/* Hero stats strip */
-.hero-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 72px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-glass);
-  backdrop-filter: blur(16px);
-  transition: border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
-}
-
-.hero-stat:hover {
-  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
-  transform: translateY(-1px);
-}
-
-.hero-stat-value {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-}
-
-.hero-stat-label {
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
 }
 
 /* Circular progress ring helper */
@@ -1386,8 +1062,8 @@ html.dark .vani-composer:focus-within {
 .prose-vani {
   color: var(--text-primary);
   font-size: var(--text-assistant);
-  line-height: 1.75;
-  letter-spacing: -0.014em;
+  line-height: 1.65;
+  letter-spacing: -0.012em;
   font-weight: 400;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1704,16 +1380,6 @@ html.dark .vani-composer:focus-within {
   white-space: normal;
 }
 
-/* Page / view transition helper */
-.page-enter {
-  animation: page-enter var(--duration-enter) var(--ease-smooth) both;
-}
-
-@keyframes page-enter {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 /* Premium table polish */
 .prose-vani .table-wrap {
   margin: 1.1rem 0;
@@ -1796,36 +1462,6 @@ html.dark .vani-composer:focus-within {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
   transform: translateY(-1px) scale(1.05);
-}
-
-.os-panel {
-  background: var(--surface-glass);
-  backdrop-filter: blur(var(--blur-glass)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(180%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-1), var(--glass-highlight);
-  border-radius: var(--radius);
-}
-
-.os-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  border: 1px solid transparent;
-  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
-}
-
-.os-chip:hover {
-  background: var(--surface-secondary);
-  color: var(--text-primary);
 }
 
 .os-section-label {
@@ -1934,23 +1570,14 @@ html.dark .vani-composer:focus-within {
 
   .msg-enter,
   .msg-enter-user,
-  .img-fade-in,
-  .page-enter {
+  .img-fade-in {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
   }
 
-  .hover-card:hover,
-  .hover-elevate:hover,
-  .action-card:hover,
-  .premium-card:hover {
+  .hover-elevate:hover {
     transform: none !important;
-  }
-
-  .action-card:hover::before,
-  .premium-card:hover::before {
-    animation: none !important;
   }
 
   .app-background::before,

@@ -106,13 +106,13 @@ function FencedCode({
       )}
     >
       <div className="flex items-center justify-between border-b border-[var(--code-border)] bg-[var(--code-header)] px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="hidden items-center gap-1.5 sm:flex" aria-hidden>
-            <div className="h-2.5 w-2.5 rounded-full bg-[#FF5F56]/90" />
-            <div className="h-2.5 w-2.5 rounded-full bg-[#FFBD2E]/90" />
-            <div className="h-2.5 w-2.5 rounded-full bg-[#27C93F]/90" />
+            <div className="h-2 w-2 rounded-full bg-white/15" />
+            <div className="h-2 w-2 rounded-full bg-white/15" />
+            <div className="h-2 w-2 rounded-full bg-white/15" />
           </div>
-          <span className="truncate text-micro font-medium uppercase tracking-[0.08em] text-[var(--code-text)]/45">
+          <span className="inline-flex items-center rounded-md bg-white/[0.06] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--code-text)]/70">
             {language}
           </span>
         </div>
@@ -182,8 +182,9 @@ function InlineCode({
   return (
     <code
       className={cn(
-        'rounded-[6px] px-1.5 py-0.5 font-mono text-[0.86em] font-medium',
-        'bg-primary/[0.08] text-primary dark:bg-primary/[0.14]'
+        'rounded-[6px] px-1.5 py-[0.12em] font-mono text-[0.86em] font-medium',
+        'bg-surface-secondary text-foreground ring-1 ring-border/80',
+        'dark:bg-white/[0.07] dark:text-[#e8e8ed] dark:ring-white/[0.1]'
       )}
       {...props}
     >

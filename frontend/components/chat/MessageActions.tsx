@@ -279,9 +279,9 @@ function MessageActionsInner({
         className={cn(
           'msg-actions-toolbar flex w-full max-w-full items-center justify-between gap-0.5',
           'md:w-fit md:justify-start md:gap-0.5',
-          'rounded-full bg-surface-secondary/60 p-0.5 ring-1 ring-border-subtle/40',
+          'rounded-full bg-surface-secondary/70 p-0.5 ring-1 ring-border/60 dark:bg-white/[0.035] dark:ring-white/[0.07]',
           'overflow-hidden',
-          'opacity-100'
+          'opacity-100 md:opacity-65 md:transition-opacity md:duration-150 md:hover:opacity-100 md:group-hover/assistant:opacity-100 md:focus-within:opacity-100'
         )}
         role="group"
         aria-label="Message actions"

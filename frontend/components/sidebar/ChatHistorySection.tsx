@@ -28,7 +28,12 @@ export interface ChatHistorySectionProps {
 }
 
 function SkeletonRow({ width = '100%' }: { width?: string }) {
-  return <Skeleton className="h-8 w-full" rounded="md" style={{ width }} />;
+  return (
+    <div className="flex items-center gap-2.5 px-2.5 py-2" aria-hidden="true">
+      <Skeleton className="h-6 w-6 shrink-0" rounded="full" />
+      <Skeleton className="h-3.5" rounded="sm" style={{ width }} />
+    </div>
+  );
 }
 
 function ChatHistorySection({
