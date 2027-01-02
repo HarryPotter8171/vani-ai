@@ -1,7 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SECURE_STORE_KEYS, STORAGE_KEYS } from './constants';
-import type { AuthUser, ChatSummary, CustomInstructions } from '../types/api';
+import type { AuthUser, ChatSummary, CustomInstructions, ModelInfo, ProviderInfo } from '../types/api';
+import type { AiModeId } from './modes';
+import { isAiModeId } from './modes';
 import type { AccentId, TextSize, ThemeMode } from '../theme/colors';
 import type { SpeechSpeed, VoiceInputLanguage } from './settingsHelpers';
 
@@ -376,6 +378,48 @@ export async function getInitialChatPrefs(): Promise<InitialChatPrefs> {
       messageDensity: 'comfortable',
       webSearchDefault: false,
     };
+  }
+}
+
+export async function getAiMode(): Promise<AiModeId> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.AI_MODE);
+    return isAiModeId(raw) ? raw : 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export async function setAiMode(mode: AiModeId): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.AI_MODE, mode);
+}
+
+export async function getCachedModels(): Promise<{
+  models: ModelInfo[];
+  providers: ProviderInfo[];
+} | null> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.MODELS_CACHE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { models?: ModelInfo[]; providers?: ProviderInfo[] };
+    if (!Array.isArray(parsed.models) || parsed.models.length === 0) return null;
+    return {
+      models: parsed.models,
+      providers: Array.isArray(parsed.providers) ? parsed.providers : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function setCachedModels(data: {
+  models: ModelInfo[];
+  providers: ProviderInfo[];
+}): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.MODELS_CACHE, JSON.stringify(data));
+  } catch {
+    /* ignore */
   }
 }
 

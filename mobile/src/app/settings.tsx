@@ -174,7 +174,7 @@ export default function SettingsScreen() {
     setAvatarError(false);
   }, [user?.avatar]);
 
-  const appVersion = Constants.expoConfig?.version || '1.1.6';
+  const appVersion = Constants.expoConfig?.version || '1.1.7';
   const buildVersion =
     String(Constants.expoConfig?.android?.versionCode ?? '').trim();
   const initials = getUserInitials(user?.name, user?.email);

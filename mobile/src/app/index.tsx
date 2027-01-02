@@ -50,13 +50,18 @@ import {
   toChatMessageAttachments,
 } from '../lib/attachments';
 import {
+  getAiMode,
   getCachedChatList,
+  getCachedModels,
   getInitialChatPrefs,
+  setAiMode,
   setCachedChatList,
+  setCachedModels,
   setSelectedModelKey,
   type MessageDensity,
 } from '../lib/storage';
 import { hapticLight, hapticSelection, hapticSuccess } from '../lib/haptics';
+import type { AiModeId } from '../lib/modes';
 import {
   applyComposerModeToPrompt,
   getModelDisplayMeta,
@@ -143,6 +148,7 @@ export default function ChatScreen() {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [selectedModelKey, setSelectedModelKeyState] = useState('auto');
+  const [aiMode, setAiModeState] = useState<AiModeId>('default');
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
@@ -196,8 +202,13 @@ export default function ChatScreen() {
     setModelsError(null);
     try {
       const data = await fetchModels(apiBaseUrl, token);
-      setModels(Array.isArray(data.models) ? data.models : []);
-      setProviders(Array.isArray(data.providers) ? data.providers : []);
+      const nextModels = Array.isArray(data.models) ? data.models : [];
+      const nextProviders = Array.isArray(data.providers) ? data.providers : [];
+      setModels(nextModels);
+      setProviders(nextProviders);
+      if (nextModels.length > 0) {
+        void setCachedModels({ models: nextModels, providers: nextProviders });
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         await handleUnauthorized();
@@ -214,6 +225,15 @@ export default function ChatScreen() {
     let active = true;
     void getCachedChatList().then((cached) => {
       if (active && cached.length > 0) setChats(cached);
+    });
+    void getCachedModels().then((cached) => {
+      if (active && cached && cached.models.length > 0) {
+        setModels((prev) => (prev.length === 0 ? cached.models : prev));
+        setProviders((prev) => (prev.length === 0 ? cached.providers : prev));
+      }
+    });
+    void getAiMode().then((mode) => {
+      if (active) setAiModeState(mode);
     });
     void refreshChats();
     void loadModels();
@@ -735,6 +755,7 @@ export default function ChatScreen() {
         fileIds,
         chatId: temporaryRun ? null : chatIdForRequest,
         model: selectedModelKey,
+        mode: aiMode,
         temporary: temporaryRun,
         preferWebSearch: Boolean(extraOpts?.preferWebSearch),
         onEvent: (event) => {
@@ -955,6 +976,7 @@ export default function ChatScreen() {
       apiBaseUrl,
       token,
       selectedModelKey,
+      aiMode,
       autoScrollPref,
       autoReadPref,
       ttsVoiceIdPref,
@@ -1381,6 +1403,11 @@ export default function ChatScreen() {
             Keyboard.dismiss();
             hapticSelection();
             setModelSheetOpen(true);
+          }}
+          aiMode={aiMode}
+          onSelectAiMode={(next) => {
+            setAiModeState(next);
+            void setAiMode(next);
           }}
           isStreaming={isStreaming}
           keyboardOpen={keyboardOpen}

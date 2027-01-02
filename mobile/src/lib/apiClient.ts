@@ -722,6 +722,7 @@ export interface StreamChatParams {
   fileIds?: string[];
   chatId?: string | null;
   model?: string | null;
+  mode?: string | null;
   voiceMode?: boolean;
   temporary?: boolean;
   preferWebSearch?: boolean;
@@ -852,6 +853,7 @@ export function streamChat(params: StreamChatParams): StreamHandle {
     if (params.fileIds && params.fileIds.length > 0) payload.fileIds = params.fileIds;
     if (params.chatId && !params.temporary) payload.chatId = params.chatId;
     if (params.model) payload.model = params.model;
+    if (params.mode && params.mode !== 'default') payload.mode = params.mode;
     if (params.voiceMode) payload.voiceMode = true;
     if (params.temporary) payload.temporary = true;
     if (params.preferWebSearch) payload.preferWebSearch = true;

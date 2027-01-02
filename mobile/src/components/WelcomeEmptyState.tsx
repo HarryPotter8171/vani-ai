@@ -18,7 +18,8 @@ export function WelcomeEmptyState({
   onSelectPrompt,
   onOpenResearch,
 }: WelcomeEmptyStateProps) {
-  const { colors } = useTheme();
+  const { colors, resolved } = useTheme();
+  const isDark = resolved === 'dark';
   const greeting = getTimeAwareGreeting(userName);
 
   return (
@@ -28,17 +29,41 @@ export function WelcomeEmptyState({
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.hero}>
-        <View
-          style={[
-            styles.markRing,
-            {
-              backgroundColor: colors.accent,
-              borderColor: 'rgba(255,255,255,0.2)',
-              shadowColor: colors.accent,
-            },
-          ]}
-        >
-          <Ionicons name="sparkles" size={32} color="#FFFFFF" />
+        <View style={styles.markAmbientWrap}>
+          <View
+            pointerEvents="none"
+            style={[
+              styles.ambientOuter,
+              {
+                backgroundColor: isDark
+                  ? `${colors.accent}20`
+                  : `${colors.accent}12`,
+              },
+            ]}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              styles.ambientInner,
+              {
+                backgroundColor: isDark
+                  ? `${colors.accent}30`
+                  : `${colors.accent}1E`,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.markRing,
+              {
+                backgroundColor: colors.accent,
+                borderColor: 'rgba(255,255,255,0.2)',
+                shadowColor: colors.accent,
+              },
+            ]}
+          >
+            <Ionicons name="sparkles" size={32} color="#FFFFFF" />
+          </View>
         </View>
 
         <Text style={[styles.greeting, { color: colors.text }]}>{greeting}</Text>
@@ -105,6 +130,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.xl + 4,
   },
+  markAmbientWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 148,
+    height: 112,
+    marginBottom: spacing.sm,
+  },
+  ambientOuter: {
+    position: 'absolute',
+    width: 148,
+    height: 148,
+    borderRadius: 74,
+  },
+  ambientInner: {
+    position: 'absolute',
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+  },
   markRing: {
     width: 68,
     height: 68,
@@ -112,7 +156,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.lg,
     elevation: 6,
     shadowOpacity: 0.28,
     shadowRadius: 14,

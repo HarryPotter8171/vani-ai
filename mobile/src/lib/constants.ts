@@ -21,7 +21,9 @@ export const STORAGE_KEYS = {
   CUSTOM_INSTRUCTIONS: 'vani_custom_instructions',
   MEMORY_ENABLED_CACHE: 'vani_memory_enabled_cache',
   CHAT_LIST_CACHE: 'vani_chat_list_cache',
+  MODELS_CACHE: 'vani_models_cache',
   SELECTED_MODEL: 'vani_selected_model',
+  AI_MODE: 'vani_ai_mode',
   API_BASE_URL_OVERRIDE: 'vani_api_base_url_override',
 } as const;
 
@@ -36,12 +38,20 @@ export const DEV_API_PRESETS = [
 
 export const STARTER_PROMPTS = [
   {
+    id: 'explain',
+    icon: 'bulb-outline' as const,
+    color: '#F5B041',
+    title: 'Explain simply',
+    subtitle: 'Clear intuition & analogy',
+    prompt: 'Explain quantum computing in simple terms with one everyday analogy.',
+  },
+  {
     id: 'write',
     icon: 'create-outline' as const,
     color: '#8B7BFF',
-    title: 'Help me write',
+    title: 'Write & refine',
     subtitle: 'Draft an email, doc, or post',
-    prompt: 'Help me draft a crisp, persuasive message for my team about our upcoming launch.',
+    prompt: 'Help me write a crisp, confident message asking for a project update.',
   },
   {
     id: 'code',
@@ -49,7 +59,7 @@ export const STARTER_PROMPTS = [
     color: '#5B8DEF',
     title: 'Debug code',
     subtitle: 'Trace bugs & refactor cleanly',
-    prompt: 'Help me debug a tricky bug — ask me for the error message and snippet so we can fix it step by step.',
+    prompt: 'Walk me through debugging a React hydration mismatch step by step.',
   },
   {
     id: 'research',
@@ -59,14 +69,6 @@ export const STARTER_PROMPTS = [
     subtitle: 'Multi-source cited report',
     action: 'research' as const,
     prompt: '',
-  },
-  {
-    id: 'explain',
-    icon: 'bulb-outline' as const,
-    color: '#F5B041',
-    title: 'Explain simply',
-    subtitle: 'Break down any hard topic',
-    prompt: 'Explain how transformer attention works in simple terms using an everyday analogy.',
   },
 ] as const;
 

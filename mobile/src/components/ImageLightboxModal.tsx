@@ -14,9 +14,9 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hapticLight, hapticSuccess } from '../lib/haptics';
 import { resolveAttachmentImageUrl } from '../lib/attachments';
 import { saveImageToGallery, shareImageFile } from '../lib/mediaActions';
 import { useToast } from '../context/ToastContext';
@@ -133,7 +133,7 @@ export function ImageLightboxModal({
     setBusyAction('save');
     try {
       await saveImageToGallery(image, apiBaseUrl, token);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      hapticSuccess();
       showToast('Saved to gallery', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save image', 'error');
@@ -146,7 +146,7 @@ export function ImageLightboxModal({
     if (!image || busyAction) return;
     setBusyAction('share');
     try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      hapticLight();
       await shareImageFile(image, apiBaseUrl, token);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to share image', 'error');
@@ -271,7 +271,7 @@ export function ImageLightboxModal({
           <Pressable
             onPress={() => {
               if (!image || !canEdit) return;
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              hapticLight();
               onEditImage(image);
             }}
             disabled={!canEdit}

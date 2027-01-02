@@ -12,7 +12,7 @@ describe('Android cold-start & splash configuration', () => {
       fs.readFileSync(path.join(mobileRoot, 'app.json'), 'utf8')
     );
     const expo = appJson.expo;
-    assert.equal(expo.version, '1.1.6');
+    assert.equal(expo.version, '1.1.7');
     assert.equal(expo.backgroundColor, darkColors.background);
     assert.equal(expo.android.backgroundColor, darkColors.background);
     assert.equal(expo.android.adaptiveIcon.backgroundColor, darkColors.background);

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatFileSize, isImageAttachment } from '../lib/attachments';
 import { hapticLight, hapticMedium, hapticSelection } from '../lib/haptics';
+import { AI_MODES, getAiModeOption, type AiModeId } from '../lib/modes';
 import { COMPOSER_MODES, type ComposerMode } from '../lib/uiHelpers';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/colors';
@@ -29,6 +31,8 @@ interface ChatComposerProps {
   onVoicePress: () => void;
   modelLabel: string;
   onModelPress: () => void;
+  aiMode?: AiModeId;
+  onSelectAiMode?: (mode: AiModeId) => void;
   isStreaming: boolean;
   keyboardOpen: boolean;
   attachments: PendingAttachment[];
@@ -52,6 +56,8 @@ export function ChatComposer({
   onVoicePress,
   modelLabel,
   onModelPress,
+  aiMode = 'default',
+  onSelectAiMode,
   isStreaming,
   keyboardOpen,
   attachments,
@@ -67,6 +73,8 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const [modeSheetOpen, setModeSheetOpen] = useState(false);
+  const activeAiMode = getAiModeOption(aiMode);
   const hasUploading = attachments.some((a) => a.status === 'uploading');
   const hasReady = attachments.some((a) => a.status === 'ready');
   const canSend = !hasUploading && (value.trim().length > 0 || hasReady);
@@ -362,6 +370,41 @@ export function ChatComposer({
               </Text>
               <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
             </Pressable>
+
+            {onSelectAiMode ? (
+              <Pressable
+                onPress={() => {
+                  hapticSelection();
+                  setModeSheetOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Persona mode: ${activeAiMode.label}`}
+                style={({ pressed }) => [
+                  styles.modePill,
+                  {
+                    backgroundColor:
+                      aiMode !== 'default' ? colors.accentSoft : colors.surface,
+                    borderColor:
+                      aiMode !== 'default' ? colors.accent : colors.borderSubtle,
+                  },
+                  pressed && { opacity: 0.78 },
+                ]}
+              >
+                <Ionicons
+                  name={activeAiMode.icon}
+                  size={12}
+                  color={aiMode !== 'default' ? colors.accent : colors.textSecondary}
+                />
+                {aiMode !== 'default' ? (
+                  <Text
+                    style={[styles.modePillText, { color: colors.accent }]}
+                    numberOfLines={1}
+                  >
+                    {activeAiMode.shortLabel}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ) : null}
           </View>
 
           {isStreaming ? (
@@ -383,7 +426,7 @@ export function ChatComposer({
           ) : !canSend && !hasUploading ? (
             <Pressable
               onPress={() => {
-                hapticLight();
+                hapticMedium();
                 onVoicePress();
               }}
               accessibilityRole="button"
@@ -400,7 +443,7 @@ export function ChatComposer({
             <Pressable
               onPress={() => {
                 if (!canSend) return;
-                hapticLight();
+                hapticMedium();
                 onSend();
               }}
               disabled={!canSend}
@@ -427,6 +470,89 @@ export function ChatComposer({
           )}
         </View>
       </View>
+
+      {onSelectAiMode ? (
+        <Modal
+          visible={modeSheetOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setModeSheetOpen(false)}
+          statusBarTranslucent
+        >
+          <View style={[styles.modeBackdrop, { backgroundColor: colors.scrim }]}>
+            <Pressable style={styles.modeDismiss} onPress={() => setModeSheetOpen(false)} />
+            <View
+              style={[
+                styles.modeSheet,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.borderSubtle,
+                  paddingBottom: Math.max(insets.bottom, spacing.lg),
+                },
+              ]}
+            >
+              <View style={[styles.modeHandle, { backgroundColor: colors.border }]} />
+              <Text style={[styles.modeSheetTitle, { color: colors.text }]}>
+                Persona Mode
+              </Text>
+              <View style={styles.modeList}>
+                {AI_MODES.map((m) => {
+                  const selected = m.id === aiMode;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => {
+                        hapticSelection();
+                        onSelectAiMode(m.id);
+                        setModeSheetOpen(false);
+                      }}
+                      style={({ pressed }) => [
+                        styles.modeRow,
+                        {
+                          backgroundColor: selected ? colors.accentSoft : colors.surface,
+                          borderColor: selected ? colors.accent : colors.borderSubtle,
+                        },
+                        pressed && { opacity: 0.82 },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.modeIconBox,
+                          {
+                            backgroundColor: selected
+                              ? colors.accent
+                              : colors.surfaceVariant,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={m.icon}
+                          size={16}
+                          color={selected ? '#FFFFFF' : colors.textSecondary}
+                        />
+                      </View>
+                      <View style={styles.modeRowBody}>
+                        <Text style={[styles.modeRowTitle, { color: colors.text }]}>
+                          {m.label}
+                        </Text>
+                        <Text
+                          style={[styles.modeRowDesc, { color: colors.textMuted }]}
+                          numberOfLines={1}
+                        >
+                          {m.description}
+                        </Text>
+                      </View>
+                      {selected ? (
+                        <Ionicons name="checkmark-circle" size={20} color={colors.accent} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -587,6 +713,79 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     flexShrink: 1,
+  },
+  modePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    height: 34,
+    minWidth: 34,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm + 2,
+  },
+  modePillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  modeBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modeDismiss: {
+    flex: 1,
+  },
+  modeSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  modeHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    marginBottom: spacing.md,
+  },
+  modeSheetTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: spacing.md,
+  },
+  modeList: {
+    gap: spacing.xs + 2,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  modeIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeRowBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  modeRowTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  modeRowDesc: {
+    fontSize: 12,
+    marginTop: 1,
   },
   input: {
     width: '100%',

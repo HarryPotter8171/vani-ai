@@ -134,6 +134,7 @@ export function VoiceModeModal({
 
   const [phase, setPhase] = useState<VoicePhase>('idle');
   const [muted, setMuted] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [canAskMicAgain, setCanAskMicAgain] = useState(true);
@@ -156,6 +157,26 @@ export function VoiceModeModal({
   const historyRef = useRef(existingMessages);
   const isRecordingRef = useRef(false);
   const isOpenRef = useRef(visible);
+  const handsFreeRef = useRef(false);
+  const mutedRef = useRef(false);
+  const autoListenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startListeningRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    handsFreeRef.current = handsFree;
+    if (!handsFree && autoListenTimerRef.current) {
+      clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
+  }, [handsFree]);
+
+  useEffect(() => {
+    mutedRef.current = muted;
+    if (muted && autoListenTimerRef.current) {
+      clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
+  }, [muted]);
 
   useEffect(() => {
     activeChatIdRef.current = chatId;
@@ -339,6 +360,10 @@ export function VoiceModeModal({
 
   const handleInterrupt = useCallback(() => {
     hapticMedium();
+    if (autoListenTimerRef.current) {
+      clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
     streamRef.current?.abort();
     streamRef.current = null;
     stopActiveAudio();
@@ -511,7 +536,17 @@ export function VoiceModeModal({
               tts.format,
               'voice-mode',
               () => {
-                if (isOpenRef.current) setPhase('idle');
+                if (!isOpenRef.current) return;
+                setPhase('idle');
+                if (handsFreeRef.current && !mutedRef.current) {
+                  if (autoListenTimerRef.current) clearTimeout(autoListenTimerRef.current);
+                  autoListenTimerRef.current = setTimeout(() => {
+                    autoListenTimerRef.current = null;
+                    if (isOpenRef.current && handsFreeRef.current && !mutedRef.current) {
+                      void startListeningRef.current?.();
+                    }
+                  }, 350);
+                }
               },
               voiceSpeed
             );
@@ -552,8 +587,16 @@ export function VoiceModeModal({
     }
   };
 
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
+
   const handleClose = () => {
     hapticLight();
+    if (autoListenTimerRef.current) {
+      clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
     void cleanupSession();
     onClose();
   };
@@ -608,6 +651,30 @@ export function VoiceModeModal({
           </Pressable>
 
           <View style={styles.headerRight}>
+            <Pressable
+              onPress={() => {
+                hapticMedium();
+                setHandsFree((v) => !v);
+              }}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: handsFree }}
+              accessibilityLabel={handsFree ? 'Disable hands-free mode' : 'Enable hands-free mode'}
+              style={[
+                styles.headerIconBtn,
+                {
+                  backgroundColor: handsFree ? colors.accentSoft : colors.surface,
+                  borderWidth: handsFree ? 1 : 0,
+                  borderColor: handsFree ? colors.accent : 'transparent',
+                },
+              ]}
+            >
+              <Ionicons
+                name={handsFree ? 'repeat' : 'repeat-outline'}
+                size={18}
+                color={handsFree ? colors.accent : colors.textSecondary}
+              />
+            </Pressable>
+
             <Pressable
               onPress={() => {
                 hapticSelection();
